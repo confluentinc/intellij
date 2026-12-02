@@ -3,6 +3,13 @@ All noteworthy changes to this plugin will be documented in this file.
 
 ## Unreleased
 ### Changed
+### Added
+### Removed
+### Fixed
+
+## 261.0.0
+### Changed
+- Requires IntelliJ IDEA 2026.1 or later; 2025.3 is no longer supported.
 - Consumer and producer record tables now retain up to 50,000 records per session. Previously, leaving the "Consumer records limit" field empty (or set to 0) allowed unbounded growth.
 - Schema updates now time out after 3 minutes instead of waiting indefinitely; Cancel stops waiting for a pending update (the registry may still apply it), and the limit can be changed with the Registry key `bdide.kafka.schema.registry.call.timeout.ms`.
 - Confluent Cloud requests are now retried with exponential backoff and jitter, honoring `Retry-After`: on rate limiting (429) for any request, and on temporary server errors (502/503/504) and connection failures for read requests. If the server asks to wait more than a minute, the request fails right away instead of retrying sooner than asked.
@@ -11,7 +18,6 @@ All noteworthy changes to this plugin will be documented in this file.
 ### Added
 - MessagePack serialization support for consumer and producer records
 - OAuth private-key JWT authentication (assertion/private key/template files) now asks for confirmation before Kafka may read the configured local files
-### Removed
 ### Fixed
 - Deleting a consumer group that the broker rejects (for example, one that still has active members) now shows an error instead of appearing to succeed.
 - The Topics table no longer shows "Create a topic" mixed into the connection error message when an auto-refresh fails.
