@@ -92,7 +92,7 @@ object KafkaCsvUtils {
         for (c in text) {
             when {
                 c == '"' -> { quoted = !quoted; started = true }
-                quoted -> {}
+                quoted -> Unit // separators inside quotes don't count
                 c == '\r' || c == '\n' -> if (started) break
                 else -> { started = true; counts.computeIfPresent(c) { _, n -> n + 1 } }
             }
