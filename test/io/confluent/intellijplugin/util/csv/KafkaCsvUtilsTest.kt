@@ -3,8 +3,43 @@ package io.confluent.intellijplugin.util.csv
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import kotlin.io.path.writeText
 
 class KafkaCsvUtilsTest {
+
+    @Nested
+    inner class ReadCsv {
+        @TempDir
+        lateinit var dir: Path
+
+        private fun read(text: String): CsvTable =
+            KafkaCsvUtils.readCsv(dir.resolve("input.csv").apply { writeText(text) }.toString())
+
+        @Test
+        fun `should keep every record of a headerless two-column file`() {
+            val csv = read("k0,v0\nk1,v1\n")
+            assertEquals(listOf("k0", "k1"), (0..1).map { KafkaCsvUtils.getKey(csv, it) })
+            assertEquals(listOf("v0", "v1"), (0..1).map { KafkaCsvUtils.getValue(csv, it) })
+        }
+
+        @Test
+        fun `should accept a headerless single-record file`() {
+            val csv = read("only-value\n")
+            assertEquals("", KafkaCsvUtils.getKey(csv, 0))
+            assertEquals("only-value", KafkaCsvUtils.getValue(csv, 0))
+        }
+
+        @Test
+        fun `should treat a first row naming key or value as the header`() {
+            val csv = read("other,value,key\nx,v0,k0\n")
+            assertEquals(1, csv.rows.size)
+            assertEquals("k0", KafkaCsvUtils.getKey(csv, 0))
+            assertEquals("v0", KafkaCsvUtils.getValue(csv, 0))
+            assertEquals("v", KafkaCsvUtils.getValue(read("value\nv\n"), 0))
+        }
+    }
 
     @Nested
     inner class Parse {
