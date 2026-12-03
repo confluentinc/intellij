@@ -3,15 +3,24 @@ package io.confluent.intellijplugin.util.csv
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
 import java.io.File
 
-/** A parsed CSV file: the header row plus at least one data row. Cells are kept as raw strings. */
+/**
+ * A parsed CSV file with at least one data row. Cells are kept as raw strings.
+ * [columns] holds the header names, or blanks (one per column) for a headerless file.
+ */
 class CsvTable(val columns: List<String>, val rows: List<List<String>>)
 
 object KafkaCsvUtils {
+    /**
+     * The first row is a header only if it names a `key` or `value` column: the Load from CSV dialog's
+     * other formats (one or two columns) are headerless, and there header names would be ignored anyway.
+     */
     fun readCsv(path: String): CsvTable {
         val records = parse(File(path).readText())
-        if (records.size < 2)
+        val header = records.firstOrNull()?.takeIf { "key" in it || "value" in it }
+        val rows = if (header != null) records.drop(1) else records
+        if (rows.isEmpty())
             throw Exception(KafkaMessagesBundle.message("exception.message.csv.is.empty", path))
-        return CsvTable(records.first(), records.drop(1))
+        return CsvTable(header ?: List(rows.first().size) { "" }, rows)
     }
 
     fun getKey(csv: CsvTable, index: Int): String = cell(
