@@ -29,6 +29,17 @@ class KafkaCsvUtilsTest {
         }
 
         @Test
+        fun `should ignore separators inside quoted headers and leading blank lines when detecting the delimiter`() {
+            assertEquals(listOf(listOf("source;id;part", "value"), listOf("k", "v")), KafkaCsvUtils.parse("\"source;id;part\",value\nk,v\n"))
+            assertEquals(listOf(listOf("key", "value"), listOf("k", "v")), KafkaCsvUtils.parse("\n\nkey;value\nk;v"))
+        }
+
+        @Test
+        fun `should keep a quoted empty record`() {
+            assertEquals(listOf(listOf("value"), listOf(""), listOf("x")), KafkaCsvUtils.parse("value\n\"\"\nx\n"))
+        }
+
+        @Test
         fun `should keep cells as raw strings`() {
             assertEquals(listOf(listOf("value"), listOf("007")), KafkaCsvUtils.parse("value\n007"))
         }

@@ -36,22 +36,23 @@ object KafkaCsvUtils {
 
     /**
      * RFC 4180 parsing (quoted fields, `""` escapes, CRLF/LF, newlines inside quotes); blank lines are skipped.
-     * The delimiter is whichever of `,` `;` tab appears most in the first line, defaulting to `,`.
+     * The delimiter is whichever of `,` `;` tab appears most, unquoted, in the header record, defaulting to `,`.
      */
     internal fun parse(text: String): List<List<String>> {
-        val firstLine = text.lineSequence().firstOrNull().orEmpty()
-        val separator = listOf(',', ';', '\t').maxBy { sep -> firstLine.count { it == sep } }
+        val separator = detectSeparator(text)
 
         val records = mutableListOf<List<String>>()
         var record = mutableListOf<String>()
         val field = StringBuilder()
         var quoted = false
+        var hadQuote = false // a `""` record is an empty value, not a blank line
 
         fun endRecord() {
             record += field.toString()
             field.clear()
-            if (record != listOf("")) records += record
+            if (hadQuote || record != listOf("")) records += record
             record = mutableListOf()
+            hadQuote = false
         }
 
         var i = 0
@@ -59,7 +60,7 @@ object KafkaCsvUtils {
             val c = text[i]
             when {
                 quoted && c == '"' && text.getOrNull(i + 1) == '"' -> { field.append('"'); i++ }
-                c == '"' -> quoted = !quoted
+                c == '"' -> { quoted = !quoted; hadQuote = true }
                 quoted -> field.append(c)
                 c == separator -> { record += field.toString(); field.clear() }
                 c == '\r' || c == '\n' -> {
@@ -72,5 +73,21 @@ object KafkaCsvUtils {
         }
         endRecord()
         return records
+    }
+
+    /** Counts unquoted candidates in the first non-blank record (which may span lines inside quotes). */
+    private fun detectSeparator(text: String): Char {
+        val counts = linkedMapOf(',' to 0, ';' to 0, '\t' to 0)
+        var quoted = false
+        var started = false
+        for (c in text) {
+            when {
+                c == '"' -> { quoted = !quoted; started = true }
+                quoted -> {}
+                c == '\r' || c == '\n' -> if (started) break
+                else -> { started = true; counts.computeIfPresent(c) { _, n -> n + 1 } }
+            }
+        }
+        return counts.entries.maxBy { it.value }.key
     }
 }
