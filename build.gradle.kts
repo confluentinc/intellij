@@ -103,7 +103,6 @@ dependencies {
         bundledPlugin("com.intellij.microservices.jvm")
         bundledPlugin("com.intellij.spring")
         bundledPlugin("com.intellij.spring.boot")
-        bundledModule("intellij.charts")
 
         testFramework(TestFrameworkType.Platform)
         testFramework(TestFrameworkType.Bundled)
