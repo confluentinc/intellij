@@ -238,6 +238,27 @@ class SearchQueryParserTest {
         }
 
         @Test
+        fun `should round-trip column values containing quotes, spaces, colons and backslashes`() {
+            listOf(
+                "\"tempf\":60.3",
+                "\"tempf\": \"60.3\"",
+                "a\\\"b",
+                "C:\\path\\",
+                "\"",
+                "trailing\\",
+                " padded ",
+            ).forEach { value ->
+                val built = parser.buildSearchText(mapOf(1 to value), "free")
+                assertEquals(ParsedSearch(mapOf(1 to value), "free"), parser.parse(built), "built: $built")
+            }
+        }
+
+        @Test
+        fun `should keep unquoted backslashes literal`() {
+            assertEquals(mapOf(1 to "C:\\path"), parser.parse("value:C:\\path").columnFilters)
+        }
+
+        @Test
         fun `should normalize multiple spaces on round-trip`() {
             val original = "key:hello    value:world"
             val parsed = parser.parse(original)
