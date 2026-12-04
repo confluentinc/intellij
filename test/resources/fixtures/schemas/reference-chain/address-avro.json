@@ -1,0 +1,9 @@
+{
+  "type": "record",
+  "name": "Address",
+  "namespace": "qa",
+  "fields": [
+    {"name": "street", "type": "string"},
+    {"name": "postcode", "type": "qa.Postcode"}
+  ]
+}

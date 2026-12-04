@@ -3,6 +3,8 @@ package io.confluent.intellijplugin.data
 import io.confluent.intellijplugin.ccloud.fetcher.DataPlaneFetcher
 import io.confluent.intellijplugin.ccloud.model.response.SchemaReferenceResponse
 import io.confluent.intellijplugin.ccloud.model.response.SchemaVersionResponse
+import io.confluent.intellijplugin.registry.KafkaRegistryFormat
+import io.confluent.intellijplugin.registry.KafkaRegistryUtil
 import io.confluent.kafka.schemaregistry.client.rest.entities.SchemaReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -72,6 +74,34 @@ class FetchResolvedReferencesTest {
             ),
             result
         )
+    }
+
+    @Test
+    fun `should parse a three-level Avro reference chain`() = runBlocking<Unit> {
+        val fetcher = mock<DataPlaneFetcher> {
+            onBlocking { getSchemaVersionInfo("qa.Address", 1L) } doReturn schemaResponse(
+                subject = "qa.Address",
+                version = 1,
+                schema = fixture("address-avro.json"),
+                references = listOf(SchemaReferenceResponse("qa.Postcode", "qa.Postcode", 1))
+            )
+            onBlocking { getSchemaVersionInfo("qa.Postcode", 1L) } doReturn schemaResponse(
+                subject = "qa.Postcode",
+                version = 1,
+                schema = fixture("postcode-avro.json")
+            )
+        }
+        val refs = listOf(SchemaReference("qa.Address", "qa.Address", 1))
+
+        val resolved = fetchResolvedReferences(fetcher, refs)
+        val parsed = KafkaRegistryUtil.parseSchema(
+            KafkaRegistryFormat.AVRO,
+            fixture("customer-avro.json"),
+            refs,
+            resolved
+        ).getOrThrow()
+
+        assertEquals("qa.Customer", parsed.name())
     }
 
     @Test
@@ -155,6 +185,9 @@ class FetchResolvedReferencesTest {
             runBlocking { fetchResolvedReferences(fetcher, refs) }
         }
     }
+
+    private fun fixture(name: String): String =
+        javaClass.getResourceAsStream("/fixtures/schemas/reference-chain/$name")!!.bufferedReader().readText()
 
     private fun schemaResponse(
         subject: String,
