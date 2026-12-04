@@ -49,6 +49,7 @@ import io.confluent.intellijplugin.registry.ui.KafkaSchemaInfoDialog
 import io.confluent.intellijplugin.toolwindow.config.KafkaClusterConfig
 import io.confluent.intellijplugin.toolwindow.config.KafkaToolWindowSettings
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
+import kotlinx.coroutines.launch
 import net.miginfocom.layout.ConstraintParser
 import org.jetbrains.annotations.Nls
 import java.awt.BorderLayout
@@ -188,23 +189,26 @@ class KafkaSchemaController(
             }
 
             selectedVersionSchema = it
-            val prettySchema = KafkaRegistryUtil.getPrettySchema(schemaType = it.type.name, schema = it.schema)
-            val parsedSchema = dataManager.parseSchemaForDisplay(it).getOrNull()
-                ?: return@onSuccess
-            invokeLater {
-                // Guard against disposed controller
-                if (Disposer.isDisposed(diffViewController)) {
-                    return@invokeLater
-                }
-                schemaView.setText(
-                    prettySchema, if (it.type != KafkaRegistryFormat.PROTOBUF) JsonLanguage.INSTANCE
-                    else KafkaRegistryUtil.protobufLanguage
-                )
-                structureView.update(parsedSchema)
-                diffViewController.updatePrevious(it)
+            // onSuccess runs inline on the EDT when the promise is already complete; parse off it.
+            dataManager.driver.coroutineScope.launch {
+                val prettySchema = KafkaRegistryUtil.getPrettySchema(schemaType = it.type.name, schema = it.schema)
+                val parsedSchema = dataManager.parseSchemaForDisplay(it).getOrNull()
+                    ?: return@launch
+                invokeLater {
+                    // Guard against disposed controller
+                    if (Disposer.isDisposed(diffViewController)) {
+                        return@invokeLater
+                    }
+                    schemaView.setText(
+                        prettySchema, if (it.type != KafkaRegistryFormat.PROTOBUF) JsonLanguage.INSTANCE
+                        else KafkaRegistryUtil.protobufLanguage
+                    )
+                    structureView.update(parsedSchema)
+                    diffViewController.updatePrevious(it)
 
-                isLoading.set(false)
-                hasContent.set(true)
+                    isLoading.set(false)
+                    hasContent.set(true)
+                }
             }
         }
     }
