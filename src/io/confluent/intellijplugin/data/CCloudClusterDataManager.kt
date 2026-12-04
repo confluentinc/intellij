@@ -939,8 +939,9 @@ internal suspend fun fetchResolvedReferences(
             val refResponse = withContext(Dispatchers.IO) {
                 fetcher.getSchemaVersionInfo(ref.subject, ref.version.toLong())
             }
-            result[ref.name] = refResponse.schema
+            // Dependencies first: AvroSchema parses resolved refs in map order, so a ref must follow its own refs.
             result.putAll(fetchResolvedReferences(fetcher, refResponse.references.toSchemaReferences(), visited))
+            result[ref.name] = refResponse.schema
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

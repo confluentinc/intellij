@@ -1,0 +1,9 @@
+{
+  "type": "record",
+  "name": "Customer",
+  "namespace": "qa",
+  "fields": [
+    {"name": "name", "type": "string"},
+    {"name": "address", "type": "qa.Address"}
+  ]
+}
