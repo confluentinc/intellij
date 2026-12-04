@@ -204,14 +204,32 @@ object ConnectionUtil {
     }
 }
 
+/** Longest exception message shown in labels/balloons; Swing HTML layout of multi-MB text freezes the EDT. */
+const val MAX_DISPLAYED_ERROR_LENGTH = 16_000
+
+/** Longest stack trace shown in an error popup's text area. */
+const val MAX_DISPLAYED_STACKTRACE_LENGTH = 64_000
+
+/**
+ * Caps [this] at about [maxLength] chars for display, cutting at the last line break or space in the
+ * second half of the window (so HTML tags/words aren't split where avoidable) and appending a localized suffix.
+ */
+fun String.truncateForDisplay(maxLength: Int = MAX_DISPLAYED_ERROR_LENGTH): @Nls String {
+    if (length <= maxLength) return this
+    val boundary = maxOf(lastIndexOf('\n', maxLength), lastIndexOf(' ', maxLength))
+    var cut = if (boundary >= maxLength / 2) boundary else maxLength
+    if (Character.isHighSurrogate(this[cut - 1])) cut--
+    return substring(0, cut).trimEnd() + KafkaMessagesBundle.message("error.text.truncated")
+}
+
 fun Throwable.toPresentableText(): @Nls String {
     val source = realSource()
 
     // CCloudApiException already has well-formatted messages, return as-is
     if (source is CCloudApiException) {
-        return source.message ?: "Unknown error"
+        return (source.message ?: "Unknown error").truncateForDisplay()
     }
 
-    return source.javaClass.simpleName.toString() +
-            if (source.message != null) ": " + source.message.toString() else ""
+    return (source.javaClass.simpleName.toString() +
+            if (source.message != null) ": " + source.message.toString() else "").truncateForDisplay()
 }
