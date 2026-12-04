@@ -272,7 +272,8 @@ abstract class BaseClusterDataManager(
 
     abstract fun getSchemaVersionInfo(schemaName: String, version: Long): Promise<SchemaVersionInfo>
 
-    abstract fun parseSchemaForDisplay(versionInfo: SchemaVersionInfo): Result<io.confluent.kafka.schemaregistry.ParsedSchema>
+    /** Suspends so parsing (and any reference fetch) can never run on the EDT. */
+    abstract suspend fun parseSchemaForDisplay(versionInfo: SchemaVersionInfo): Result<io.confluent.kafka.schemaregistry.ParsedSchema>
 
     // Schema write operations - override in subclasses that support writes (KafkaDataManager)
     open fun updateSchema(versionInfo: SchemaVersionInfo, newSchema: String): Promise<Unit> {

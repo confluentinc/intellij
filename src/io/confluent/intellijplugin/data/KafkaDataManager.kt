@@ -227,15 +227,17 @@ class KafkaDataManager(
             ?: error(KafkaMessagesBundle.message("error.schema.registry.provider.not.selected"))
     }
 
-    override fun parseSchemaForDisplay(versionInfo: SchemaVersionInfo): Result<ParsedSchema> {
-        // For Confluent registry, pass the client; for Glue, pass null (uses default providers)
-        return KafkaRegistryUtil.parseSchema(
-            versionInfo.type,
-            versionInfo.schema,
-            client = client.confluentRegistryClient,
-            versionInfo.references
-        )
-    }
+    // IO: the registry client's schema provider resolves references over HTTP while parsing.
+    override suspend fun parseSchemaForDisplay(versionInfo: SchemaVersionInfo): Result<ParsedSchema> =
+        withContext(Dispatchers.IO) {
+            // For Confluent registry, pass the client; for Glue, pass null (uses default providers)
+            KafkaRegistryUtil.parseSchema(
+                versionInfo.type,
+                versionInfo.schema,
+                client = client.confluentRegistryClient,
+                versionInfo.references
+            )
+        }
 
     override fun deleteRegistrySchemaVersion(versionInfo: SchemaVersionInfo) {
         driver.coroutineScope.launch {

@@ -44,6 +44,8 @@ import io.confluent.intellijplugin.toolwindow.config.KafkaClusterConfig
 import io.confluent.intellijplugin.toolwindow.config.KafkaToolWindowSettings
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
 import io.confluent.intellijplugin.util.KafkaMessagesBundle.message
+import io.confluent.kafka.schemaregistry.ParsedSchema
+import kotlinx.coroutines.launch
 import net.miginfocom.layout.ConstraintParser
 import org.jetbrains.annotations.Nls
 import java.awt.BorderLayout
@@ -172,11 +174,23 @@ internal class ConfluentSchemaDetailController(
         }
 
         selectedVersionSchema = versionInfo
-        val prettySchema = KafkaRegistryUtil.getPrettySchema(schemaType = versionInfo.type.name, schema = versionInfo.schema)
-        val parsedSchema = dataManager.parseSchemaForDisplay(versionInfo)
-            .onFailure { thisLogger().warn("Failed to parse schema for '$schemaName' version ${versionInfo.version}", it) }
-            .getOrNull()
+        // onSuccess runs inline on the EDT when the promise is already complete (e.g. cache hit),
+        // so parsing must be moved off the caller thread explicitly.
+        dataManager.driver.coroutineScope.launch {
+            val prettySchema = KafkaRegistryUtil.getPrettySchema(schemaType = versionInfo.type.name, schema = versionInfo.schema)
+            val parsedSchema = dataManager.parseSchemaForDisplay(versionInfo)
+                .onFailure { thisLogger().warn("Failed to parse schema for '$schemaName' version ${versionInfo.version}", it) }
+                .getOrNull()
+            showSelectedVersion(schemaName, versionInfo, prettySchema, parsedSchema)
+        }
+    }
 
+    private fun showSelectedVersion(
+        schemaName: String,
+        versionInfo: SchemaVersionInfo,
+        prettySchema: String,
+        parsedSchema: ParsedSchema?
+    ) {
         onEdtIfCurrent(schemaName) {
             schemaView.setText(
                 prettySchema,
