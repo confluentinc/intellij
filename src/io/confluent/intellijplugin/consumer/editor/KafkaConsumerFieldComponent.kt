@@ -144,5 +144,5 @@ class KafkaConsumerFieldComponent(
         )
     }
 
-    fun getValidationInfo() = schemaComboBox.getValidationInfo()
+    fun getValidationInfo() = schemaComboBox.getValidationInfo() ?: customSchemaController.getValidationInfo()
 }
