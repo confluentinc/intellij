@@ -173,7 +173,6 @@ internal class ConfluentSchemaDetailController(
             return
         }
 
-        selectedVersionSchema = versionInfo
         // onSuccess runs inline on the EDT when the promise is already complete (e.g. cache hit),
         // so parsing must be moved off the caller thread explicitly.
         dataManager.driver.coroutineScope.launch {
@@ -192,8 +191,11 @@ internal class ConfluentSchemaDetailController(
         parsedSchema: ParsedSchema?
     ) {
         onEdtIfCurrent(schemaName) {
-            // A slower parse of a previously selected version must not overwrite the current one.
-            if (selectedVersionSchema != versionInfo) return@onEdtIfCurrent
+            // A slower parse of a previously picked version must not overwrite the current pick.
+            if (!isStillSelected(schemaName, versionInfo.version, this.schemaName, selectedVersion.component.item)) {
+                return@onEdtIfCurrent
+            }
+            selectedVersionSchema = versionInfo
             schemaView.setText(
                 prettySchema,
                 if (versionInfo.type != KafkaRegistryFormat.PROTOBUF) JsonLanguage.INSTANCE
@@ -432,3 +434,7 @@ internal fun applyVersionsState(
 /** Skip queued EDT work if disposed or the user switched schemas. */
 internal fun shouldRunForSchema(expected: String, current: String?, isDisposed: Boolean): Boolean =
     !isDisposed && expected == current
+
+/** Apply a finished parse only if its subject and version are still the ones picked in the UI. */
+internal fun isStillSelected(schema: String, version: Long, currentSchema: String?, currentVersion: Long?): Boolean =
+    schema == currentSchema && version == currentVersion

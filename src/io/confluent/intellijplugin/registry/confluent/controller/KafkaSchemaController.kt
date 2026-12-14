@@ -48,6 +48,7 @@ import io.confluent.intellijplugin.registry.ui.KafkaRegistrySchemaEditor
 import io.confluent.intellijplugin.registry.ui.KafkaSchemaInfoDialog
 import io.confluent.intellijplugin.toolwindow.config.KafkaClusterConfig
 import io.confluent.intellijplugin.toolwindow.config.KafkaToolWindowSettings
+import io.confluent.intellijplugin.toolwindow.controllers.isStillSelected
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
 import kotlinx.coroutines.launch
 import net.miginfocom.layout.ConstraintParser
@@ -188,7 +189,6 @@ class KafkaSchemaController(
                 return@onSuccess
             }
 
-            selectedVersionSchema = it
             // onSuccess runs inline on the EDT when the promise is already complete; parse off it.
             dataManager.driver.coroutineScope.launch {
                 val prettySchema = KafkaRegistryUtil.getPrettySchema(schemaType = it.type.name, schema = it.schema)
@@ -199,8 +199,11 @@ class KafkaSchemaController(
                     if (Disposer.isDisposed(diffViewController)) {
                         return@invokeLater
                     }
-                    // A slower parse of a previously selected version must not overwrite the current one.
-                    if (selectedVersionSchema != it) return@invokeLater
+                    // A slower parse of a previously picked subject/version must not overwrite the current pick.
+                    if (!isStillSelected(schemaName, it.version, this@KafkaSchemaController.schemaName, selectedVersion.component.item)) {
+                        return@invokeLater
+                    }
+                    selectedVersionSchema = it
                     schemaView.setText(
                         prettySchema, if (it.type != KafkaRegistryFormat.PROTOBUF) JsonLanguage.INSTANCE
                         else KafkaRegistryUtil.protobufLanguage
