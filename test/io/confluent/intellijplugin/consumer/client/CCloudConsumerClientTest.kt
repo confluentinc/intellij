@@ -653,6 +653,16 @@ class CCloudConsumerClientTest {
         }
 
         @Test
+        fun `should decode MessagePack bytes to JSON`() = runBlocking<Unit> {
+            startWithConfigs(valueType = KafkaFieldType.MESSAGEPACK)
+            val bytes = Base64.getDecoder().decode(fixture("messagepack", "messagepack-value.base64").trim())
+
+            val result = client.extractValue(bytes, "t", mockFetcher, RecordHeaders(), isKey = false)
+
+            assertEquals(fixture("messagepack", "messagepack-value.json").trim(), String(result as ByteArray, Charsets.UTF_8))
+        }
+
+        @Test
         fun `should throw for NULL type with non-null bytes`() {
             startWithConfigs(valueType = KafkaFieldType.NULL)
             assertThrows(IllegalArgumentException::class.java) {
@@ -787,9 +797,16 @@ class CCloudConsumerClientTest {
         }
 
         @Test
+        fun `should not throw for any field type the UI offers`() {
+            for (type in KafkaFieldType.allValues) {
+                assertDoesNotThrow({ client.createDeserializerOrNull(type) }, "Failed for $type")
+            }
+        }
+
+        @Test
         fun `should return a deserializer for primitive types`() {
             for (type in listOf(KafkaFieldType.STRING, KafkaFieldType.LONG, KafkaFieldType.INTEGER,
-                KafkaFieldType.DOUBLE, KafkaFieldType.FLOAT, KafkaFieldType.BASE64, KafkaFieldType.JSON, KafkaFieldType.NULL)) {
+                KafkaFieldType.DOUBLE, KafkaFieldType.FLOAT, KafkaFieldType.BASE64, KafkaFieldType.JSON, KafkaFieldType.MESSAGEPACK, KafkaFieldType.NULL)) {
                 assertNotNull(client.createDeserializerOrNull(type), "Expected non-null for $type")
             }
         }
