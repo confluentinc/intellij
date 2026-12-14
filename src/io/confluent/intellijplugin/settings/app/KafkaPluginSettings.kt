@@ -18,9 +18,6 @@ class KafkaPluginSettings : PersistentStateComponent<KafkaPluginSettings> {
     // Persistent anonymous machine ID for telemetry. Auto-generated on first access.
     var machineId: String? = null
 
-    // Whether the rebrand notification has been shown to the user
-    var rebrandNotificationShown: Boolean = false
-
     // Whether the Confluent Cloud tab is hidden from the monitoring tool window
     var hideConfluentCloudTab: Boolean = false
 
