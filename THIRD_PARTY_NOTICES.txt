@@ -7,9 +7,9 @@
 
 The following 3rd-party software packages may be used by or distributed with git@github.com:confluentinc/intellij.git. Any information relevant to third-party vendors listed below are collected using common, reasonable means.
 
-Date generated: 2026-11-24
+Date generated: 2026-12-3
 
-Revision ID: 4261a775ed8910b1e25409fc70989a66405e3ec1
+Revision ID: e8d6c445adff282b28c1215ce6e810f8f2b26505
 
 ================================================================================
 ================================================================================
@@ -165,7 +165,6 @@ No first party licenses found in git@github.com:confluentinc/intellij.git
 - bundledModule:fleet.util.logging.api (IU-261.22158.277) []
 - bundledModule:fleet.util.serialization (IU-261.22158.277) []
 - bundledModule:intellij-platform-test-runtime (IU-261.22158.277) []
-- bundledModule:intellij.charts (IU-261.22158.277) []
 - bundledModule:intellij.java (IU-261.22158.277) []
 - bundledModule:intellij.java.aetherDependencyResolver (IU-261.22158.277) []
 - bundledModule:intellij.java.analysis (IU-261.22158.277) []
@@ -392,7 +391,7 @@ No first party licenses found in git@github.com:confluentinc/intellij.git
 - Jackson-annotations (2.19.0) [Apache-2.0]
 - Jackson-annotations (2.22) [Apache-2.0]
 - Jackson-core (2.19.0) [Apache-2.0, MIT]
-- Jackson-core (2.22.1) [Apache-2.0, MIT, BSD-2-Clause, BSL-1.0]
+- Jackson-core (2.22.1) [Apache-2.0, BSD-2-Clause, MIT, BSL-1.0]
 - jackson-databind (2.19.0) [Apache-2.0]
 - jackson-databind (2.22.1) [Apache-2.0]
 - Jackson-dataformat-CSV (2.22.1) [Apache-2.0]
@@ -94090,20 +94089,6 @@ Dependency Path: bundledModule:intellij-platform-test-runtime
 File Path(s): settings.gradle.kts
 
 --------------------------------------------------------------------------------
-Package Title: bundledModule:intellij.charts (IU-261.22158.277)
-
-Package Locator: mvn+bundledModule:intellij.charts$IU-261.22158.277
-
-Package Depth: Direct
---------------------------------------------------------------------------------
-
-* Package Info *
-
-Package Manager: Maven
-Dependency Path: bundledModule:intellij.charts
-File Path(s): settings.gradle.kts
-
---------------------------------------------------------------------------------
 Package Title: bundledModule:intellij.java (IU-261.22158.277)
 
 Package Locator: mvn+bundledModule:intellij.java$IU-261.22158.277
@@ -110437,7 +110422,7 @@ File matches:
 
 Authors: Tatu Saloranta
 Package Manager: Maven
-Project URL: http://github.com/FasterXML/jackson
+Project URL: https://github.com/FasterXML/jackson
 Package Download URL: https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.19.0/jackson-annotations-2.19.0-sources.jar
 Dependency Path: com.jetbrains.intellij.platform:test-framework > com.jetbrains.intellij.platform:test-framework-common > com.jetbrains.intellij.platform:test-framework-core > com.fasterxml.jackson.core:jackson-databind > com.fasterxml.jackson.core:jackson-annotations > com.jetbrains.intellij.platform:test-framework > com.jetbrains.intellij.platform:test-framework-core > com.fasterxml.jackson.core:jackson-databind > com.fasterxml.jackson.core:jackson-annotations > com.jetbrains.intellij.platform:test-framework-junit5 > com.jetbrains.intellij.platform:test-framework-common > com.jetbrains.intellij.platform:test-framework-core > com.fasterxml.jackson.core:jackson-databind > com.fasterxml.jackson.core:jackson-annotations > com.jetbrains.intellij.platform:test-framework-junit5 > com.jetbrains.intellij.platform:test-framework-core > com.fasterxml.jackson.core:jackson-databind > com.fasterxml.jackson.core:jackson-annotations
 File Path(s): settings.gradle.kts
@@ -111310,7 +111295,7 @@ File matches:
 
 Authors: Tatu Saloranta
 Package Manager: Maven
-Project URL: http://github.com/FasterXML/jackson
+Project URL: https://github.com/FasterXML/jackson
 Package Download URL: https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.22/jackson-annotations-2.22-sources.jar
 Dependency Path: io.confluent:kafka-avro-serializer > io.confluent:kafka-schema-serializer > com.fasterxml.jackson.dataformat:jackson-dataformat-csv > com.fasterxml.jackson.core:jackson-annotations > io.confluent:kafka-json-schema-serializer > io.confluent:kafka-json-schema-provider > com.fasterxml.jackson.datatype:jackson-datatype-guava > com.fasterxml.jackson.core:jackson-annotations > io.confluent:kafka-json-schema-serializer > io.confluent:kafka-json-schema-provider > com.fasterxml.jackson.datatype:jackson-datatype-joda > com.fasterxml.jackson.core:jackson-annotations > io.confluent:kafka-json-schema-serializer > io.confluent:kafka-json-schema-provider > com.fasterxml.jackson.datatype:jackson-datatype-jsr310 > com.fasterxml.jackson.core:jackson-annotations > io.confluent:kafka-json-schema-serializer > io.confluent:kafka-json-serializer > com.fasterxml.jackson.datatype:jackson-datatype-jsr310 > com.fasterxml.jackson.core:jackson-annotations > io.confluent:kafka-json-schema-serializer > io.confluent:kafka-schema-serializer > com.fasterxml.jackson.dataformat:jackson-dataformat-csv > com.fasterxml.jackson.core:jackson-annotations > io.confluent:kafka-protobuf-serializer > io.confluent:kafka-schema-serializer > com.fasterxml.jackson.dataformat:jackson-dataformat-csv > com.fasterxml.jackson.core:jackson-annotations > software.amazon.glue:schema-registry-serde > com.amazonaws:aws-java-sdk-sts > com.amazonaws:aws-java-sdk-core > com.fasterxml.jackson.core:jackson-databind > com.fasterxml.jackson.core:jackson-annotations > software.amazon.glue:schema-registry-serde > com.amazonaws:aws-java-sdk-sts > com.amazonaws:aws-java-sdk-core > com.fasterxml.jackson.dataformat:jackson-dataformat-cbor > com.fasterxml.jackson.core:jackson-databind > com.fasterxml.jackson.core:jackson-annotations > software.amazon.glue:schema-registry-serde > com.amazonaws:aws-java-sdk-sts > com.amazonaws:jmespath-java > com.fasterxml.jackson.core:jackson-databind > com.fasterxml.jackson.core:jackson-annotations
 File Path(s): settings.gradle.kts
@@ -113086,7 +113071,68 @@ File matches:
 
 
 * Other Licenses *
-MIT, BSD-2-Clause, BSL-1.0
+BSD-2-Clause, MIT, BSL-1.0
+
+* BSD-2-Clause *
+--------------------------------------------------------------------------------
+File matches:
+- META-INF/FastDoubleParser-ThirdParty-LICENSE
+  - Copyright (c)  Daniel Lemire
+  - Copyright (c) 2020 Tim Buktu. 2-clause BSD License.
+  - Copyright (c) 2021 The fast_float authors
+  - Copyright (c) 2021 The fast_float authors. MIT License.
+  - Copyright (c) 2022 Tim Buktu
+--------------------------------------------------------------------------------
+
+Copyright (c) <year> <owner>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+   1. Redistributions of source code must retain the above copyright notice, this
+      list of conditions and the following disclaimer.
+
+   2. Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the documentation
+
+      and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+* License Header *
+Copyright (c)  Daniel Lemire
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+   1. Redistributions of source code must retain the above copyright notice, this
+      list of conditions and the following disclaimer.
+
+   2. Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the documentation
+
+      and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 * MIT *
 --------------------------------------------------------------------------------
@@ -113153,67 +113199,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-* BSD-2-Clause *
---------------------------------------------------------------------------------
-File matches:
-- META-INF/FastDoubleParser-ThirdParty-LICENSE
-  - Copyright (c)  Daniel Lemire
-  - Copyright (c) 2020 Tim Buktu. 2-clause BSD License.
-  - Copyright (c) 2021 The fast_float authors
-  - Copyright (c) 2021 The fast_float authors. MIT License.
-  - Copyright (c) 2022 Tim Buktu
---------------------------------------------------------------------------------
-
-Copyright (c) <year> <owner>
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-   1. Redistributions of source code must retain the above copyright notice, this
-      list of conditions and the following disclaimer.
-
-   2. Redistributions in binary form must reproduce the above copyright notice,
-      this list of conditions and the following disclaimer in the documentation
-
-      and/or other materials provided with the distribution.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-* License Header *
-Copyright (c)  Daniel Lemire
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-   1. Redistributions of source code must retain the above copyright notice, this
-      list of conditions and the following disclaimer.
-
-   2. Redistributions in binary form must reproduce the above copyright notice,
-      this list of conditions and the following disclaimer in the documentation
-
-      and/or other materials provided with the distribution.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
 * BSL-1.0 *
 --------------------------------------------------------------------------------
 File matches:
@@ -113236,6 +113221,12 @@ The copyright notices in the Software and this entire statement, including the a
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 * Copyrights *
+BSD-2-Clause
+- Copyright (c) Daniel Lemire
+- Copyright (c) 2021 The fast_float authors. MIT License.
+- Copyright (c) 2021 The fast_float authors
+- Copyright (c) 2020 Tim Buktu. 2-clause BSD License.
+- Copyright (c) 2022 Tim Buktu
 MIT
 - Copyright (c) 2024 Werner Randelshofer, Switzerland.
 - Copyright (c) 2018-2020 Raffaello Giulietti
@@ -113244,12 +113235,6 @@ MIT
 - Copyright (c) 2020 Tim Buktu. 2-clause BSD License.
 - Copyright (c) Daniel Lemire
 - Copyright (c) 2021 The fast_float authors
-- Copyright (c) 2022 Tim Buktu
-BSD-2-Clause
-- Copyright (c) Daniel Lemire
-- Copyright (c) 2021 The fast_float authors. MIT License.
-- Copyright (c) 2021 The fast_float authors
-- Copyright (c) 2020 Tim Buktu. 2-clause BSD License.
 - Copyright (c) 2022 Tim Buktu
 BSL-1.0
 - Copyright (c) Daniel Lemire
@@ -154160,9 +154145,9 @@ cc-pd
 
 * Package Info *
 
-Authors: The Netty Project Contributors
+Authors: JBoss.org Community, The Netty Project Contributors
 Package Manager: Maven
-Project URL: http://netty.io/
+Project URL: https://netty.io/
 Package Download URL: https://repo1.maven.org/maven2/io/netty/netty-codec/4.1.126.Final/netty-codec-4.1.126.Final-sources.jar
 Dependency Path: software.amazon.awssdk:sso > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec > software.amazon.awssdk:ssooidc > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec > software.amazon.awssdk:sts > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec > software.amazon.glue:schema-registry-serde > software.amazon.awssdk:sts > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec > software.amazon.glue:schema-registry-serde > software.amazon.glue:schema-registry-common > software.amazon.awssdk:glue > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec > software.amazon.glue:schema-registry-serde > software.amazon.glue:schema-registry-common > software.amazon.awssdk:glue > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http2 > io.netty:netty-codec > software.amazon.glue:schema-registry-serde > software.amazon.glue:schema-registry-common > software.amazon.awssdk:glue > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http2 > io.netty:netty-codec-http > io.netty:netty-codec > software.amazon.glue:schema-registry-serde > software.amazon.glue:schema-registry-common > software.amazon.awssdk:glue > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http2 > io.netty:netty-codec-http > io.netty:netty-handler > io.netty:netty-codec > software.amazon.msk:aws-msk-iam-auth > software.amazon.awssdk:ssooidc > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec > software.amazon.msk:aws-msk-iam-auth > software.amazon.awssdk:sts > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec
 File Path(s): settings.gradle.kts
@@ -155007,9 +154992,9 @@ BSD-3-Clause
 
 * Package Info *
 
-Authors: JBoss.org Community, The Netty Project Contributors
+Authors: The Netty Project Contributors
 Package Manager: Maven
-Project URL: https://netty.io/
+Project URL: http://netty.io/
 Package Download URL: https://repo1.maven.org/maven2/io/netty/netty-codec-http/4.1.126.Final/netty-codec-http-4.1.126.Final-sources.jar
 Dependency Path: software.amazon.awssdk:sso > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http > software.amazon.awssdk:sso > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http2 > io.netty:netty-codec-http > software.amazon.awssdk:ssooidc > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http > software.amazon.awssdk:sts > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http > software.amazon.glue:schema-registry-serde > software.amazon.awssdk:sts > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http > software.amazon.glue:schema-registry-serde > software.amazon.glue:schema-registry-common > software.amazon.awssdk:glue > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http > software.amazon.glue:schema-registry-serde > software.amazon.glue:schema-registry-common > software.amazon.awssdk:glue > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http2 > io.netty:netty-codec-http > software.amazon.msk:aws-msk-iam-auth > software.amazon.awssdk:sso > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http > software.amazon.msk:aws-msk-iam-auth > software.amazon.awssdk:ssooidc > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http > software.amazon.msk:aws-msk-iam-auth > software.amazon.awssdk:sts > software.amazon.awssdk:netty-nio-client > io.netty:netty-codec-http
 File Path(s): settings.gradle.kts
@@ -163695,7 +163680,7 @@ BSD-3-Clause
 
 Authors: The RE2/J Contributors
 Package Manager: Maven
-Project URL: http://github.com/google/re2j
+Project URL: https://github.com/google/re2j
 Package Download URL: https://repo1.maven.org/maven2/com/google/re2j/re2j/1.8/re2j-1.8-sources.jar
 Dependency Path: io.confluent:kafka-avro-serializer > io.confluent:logredactor > com.google.re2j:re2j > io.confluent:kafka-json-schema-serializer > io.confluent:kafka-json-schema-provider > com.github.erosb:everit-json-schema > com.google.re2j:re2j > software.amazon.glue:schema-registry-serde > com.github.erosb:everit-json-schema > com.google.re2j:re2j
 File Path(s): settings.gradle.kts
@@ -170478,4 +170463,4 @@ File Path(s): settings.gradle.kts
 --------------------------------------------------------------------------------
 --------------------------------------------------------------------------------
 
-Report Generated by FOSSA on 2026-11-24
+Report Generated by FOSSA on 2026-12-3
