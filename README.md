@@ -25,7 +25,7 @@ Kafka-based applications.
 To start using Confluent for JetBrains IDEs, check out the [plugin documentation](https://docs.confluent.io/cloud/current/client-apps/kafka-plugin-for-jetbrains-ides.html).
 It explains how to install the plugin and begin working with it.
 
-### Missing Connections After Upgrading from Big Data Tools
+### Missing Connections After Upgrading from Big Data Tools or Switching IDE Versions
 
 Connections saved by the Big Data Tools plugin are migrated automatically. Each IDE version (e.g., 2025.3, 2026.1) has
 its own settings folder, so connections saved in a different IDE version must be transferred manually:
