@@ -14,6 +14,7 @@ import io.confluent.intellijplugin.ccloud.model.response.TimestampType as ApiTim
 import io.confluent.intellijplugin.common.models.BdtKafkaCustomAvroDeserializer
 import io.confluent.intellijplugin.common.models.BdtKafkaCustomProtobufDeserializer
 import io.confluent.intellijplugin.common.models.KafkaFieldType
+import io.confluent.intellijplugin.common.models.MessagePackDeserializer
 import io.confluent.intellijplugin.common.settings.StorageConsumerConfig
 import io.confluent.intellijplugin.consumer.editor.ConsumerEditorUtils
 import io.confluent.intellijplugin.consumer.models.ConsumerProducerFieldConfig
@@ -713,6 +714,7 @@ class CCloudConsumerClient(
         KafkaFieldType.DOUBLE -> DoubleDeserializer()
         KafkaFieldType.FLOAT -> FloatDeserializer()
         KafkaFieldType.BASE64 -> ByteArrayDeserializer()
+        KafkaFieldType.MESSAGEPACK -> MessagePackDeserializer()
         KafkaFieldType.NULL -> VoidDeserializer()
         else -> throw IllegalArgumentException("Unsupported field type for byte deserialization: $type")
     }
