@@ -924,7 +924,8 @@ private val FETCH_REFS_LOG = Logger.getInstance(CCloudClusterDataManager::class.
 
 /**
  * Fetch each reference (and transitive refs) via the SR REST API.
- * Cycle-guarded by `subject:version`. Returns `refName → schemaText` for the SR parser.
+ * Cycle-guarded by `subject:version`. Returns `refName → schemaText` for the SR parser, in
+ * dependencies-first order: AvroSchema parses resolved refs in map order.
  */
 internal suspend fun fetchResolvedReferences(
     fetcher: DataPlaneFetcher,
@@ -939,7 +940,6 @@ internal suspend fun fetchResolvedReferences(
             val refResponse = withContext(Dispatchers.IO) {
                 fetcher.getSchemaVersionInfo(ref.subject, ref.version.toLong())
             }
-            // Dependencies first: AvroSchema parses resolved refs in map order, so a ref must follow its own refs.
             result.putAll(fetchResolvedReferences(fetcher, refResponse.references.toSchemaReferences(), visited))
             result[ref.name] = refResponse.schema
         } catch (e: CancellationException) {

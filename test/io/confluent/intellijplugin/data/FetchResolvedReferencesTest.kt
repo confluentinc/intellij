@@ -94,6 +94,7 @@ class FetchResolvedReferencesTest {
         val refs = listOf(SchemaReference("qa.Address", "qa.Address", 1))
 
         val resolved = fetchResolvedReferences(fetcher, refs)
+        assertEquals(listOf("qa.Postcode", "qa.Address"), resolved.keys.toList())
         val parsed = KafkaRegistryUtil.parseSchema(
             KafkaRegistryFormat.AVRO,
             fixture("customer-avro.json"),
