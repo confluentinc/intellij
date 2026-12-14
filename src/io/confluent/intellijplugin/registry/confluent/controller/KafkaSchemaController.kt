@@ -345,7 +345,8 @@ class KafkaSchemaController(
                 e.presentation.isEnabledAndVisible = actionTarget() != null
             }
 
-            override fun getActionUpdateThread() = ActionUpdateThread.BGT
+            // EDT: update() reads the live version picker.
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
         }
 
         val moreAction = MoreActionGroup()
@@ -399,7 +400,8 @@ class KafkaSchemaController(
                 }
             }
 
-            override fun getActionUpdateThread() = ActionUpdateThread.BGT
+            // EDT: update() reads the live version picker.
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
         })
         return DefaultActionGroup(updateSchemaAction, moreAction)
     }
