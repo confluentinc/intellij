@@ -44,6 +44,8 @@ import io.confluent.intellijplugin.toolwindow.config.KafkaClusterConfig
 import io.confluent.intellijplugin.toolwindow.config.KafkaToolWindowSettings
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
 import io.confluent.intellijplugin.util.KafkaMessagesBundle.message
+import io.confluent.kafka.schemaregistry.ParsedSchema
+import kotlinx.coroutines.launch
 import net.miginfocom.layout.ConstraintParser
 import org.jetbrains.annotations.Nls
 import java.awt.BorderLayout
@@ -171,13 +173,29 @@ internal class ConfluentSchemaDetailController(
             return
         }
 
-        selectedVersionSchema = versionInfo
-        val prettySchema = KafkaRegistryUtil.getPrettySchema(schemaType = versionInfo.type.name, schema = versionInfo.schema)
-        val parsedSchema = dataManager.parseSchemaForDisplay(versionInfo)
-            .onFailure { thisLogger().warn("Failed to parse schema for '$schemaName' version ${versionInfo.version}", it) }
-            .getOrNull()
+        // onSuccess runs inline on the EDT when the promise is already complete (e.g. cache hit),
+        // so parsing must be moved off the caller thread explicitly.
+        dataManager.driver.coroutineScope.launch {
+            val prettySchema = KafkaRegistryUtil.getPrettySchema(schemaType = versionInfo.type.name, schema = versionInfo.schema)
+            val parsedSchema = dataManager.parseSchemaForDisplay(versionInfo)
+                .onFailure { thisLogger().warn("Failed to parse schema for '$schemaName' version ${versionInfo.version}", it) }
+                .getOrNull()
+            showSelectedVersion(schemaName, versionInfo, prettySchema, parsedSchema)
+        }
+    }
 
+    private fun showSelectedVersion(
+        schemaName: String,
+        versionInfo: SchemaVersionInfo,
+        prettySchema: String,
+        parsedSchema: ParsedSchema?
+    ) {
         onEdtIfCurrent(schemaName) {
+            // A slower parse of a previously picked version must not overwrite the current pick.
+            if (!isStillSelected(schemaName, versionInfo.version, this.schemaName, selectedVersion.component.item)) {
+                return@onEdtIfCurrent
+            }
+            selectedVersionSchema = versionInfo
             schemaView.setText(
                 prettySchema,
                 if (versionInfo.type != KafkaRegistryFormat.PROTOBUF) JsonLanguage.INSTANCE
@@ -298,6 +316,11 @@ internal class ConfluentSchemaDetailController(
         return DefaultActionGroup(CustomComponentActionImpl(panel))
     }
 
+    /** The shown version, but only while it still matches the picker; null while a new pick loads or failed to show. */
+    private fun actionTarget(): SchemaVersionInfo? = selectedVersionSchema?.takeIf {
+        isStillSelected(it.schemaName, it.version, schemaName, selectedVersion.component.item)
+    }
+
     private fun createRightActionGroup(): DefaultActionGroup {
         val updateSchemaAction = object : DumbAwareAction(
             KafkaMessagesBundle.message("action.create.new.version"),
@@ -309,7 +332,7 @@ internal class ConfluentSchemaDetailController(
             }
 
             override fun actionPerformed(e: AnActionEvent) {
-                val versionInfo = selectedVersionSchema ?: return
+                val versionInfo = actionTarget() ?: return
 
                 KafkaSchemaInfoDialog.showDiff(
                     KafkaMessagesBundle.message("update.dialog.title"),
@@ -332,7 +355,7 @@ internal class ConfluentSchemaDetailController(
             }
 
             override fun update(e: AnActionEvent) {
-                e.presentation.isEnabledAndVisible = selectedVersionSchema != null
+                e.presentation.isEnabledAndVisible = actionTarget() != null
             }
 
             override fun getActionUpdateThread() = ActionUpdateThread.BGT
@@ -341,7 +364,7 @@ internal class ConfluentSchemaDetailController(
         val moreAction = MoreActionGroup()
         moreAction.add(object : DumbAwareAction(KafkaMessagesBundle.message("action.delete.version.text")) {
             override fun actionPerformed(e: AnActionEvent) {
-                val versionInfo = selectedVersionSchema ?: return
+                val versionInfo = actionTarget() ?: return
 
                 Messages.showCheckboxMessageDialog(
                     KafkaMessagesBundle.message(
@@ -364,7 +387,7 @@ internal class ConfluentSchemaDetailController(
 
             override fun update(e: AnActionEvent) {
                 e.presentation.isEnabledAndVisible =
-                    selectedVersionSchema != null && selectedVersion.component.itemCount > 1
+                    actionTarget() != null && selectedVersion.component.itemCount > 1
             }
 
             override fun getActionUpdateThread() = ActionUpdateThread.BGT
@@ -416,3 +439,7 @@ internal fun applyVersionsState(
 /** Skip queued EDT work if disposed or the user switched schemas. */
 internal fun shouldRunForSchema(expected: String, current: String?, isDisposed: Boolean): Boolean =
     !isDisposed && expected == current
+
+/** Apply a finished parse only if its subject and version are still the ones picked in the UI. */
+internal fun isStillSelected(schema: String, version: Long, currentSchema: String?, currentVersion: Long?): Boolean =
+    schema == currentSchema && version == currentVersion
