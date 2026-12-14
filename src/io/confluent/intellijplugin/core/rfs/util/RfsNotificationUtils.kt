@@ -25,8 +25,8 @@ import com.intellij.util.ui.HTMLEditorKitBuilder
 import com.intellij.util.ui.JBInsets
 import io.confluent.intellijplugin.core.settings.defaultui.UiUtil
 import io.confluent.intellijplugin.core.ui.MigPanel
-import io.confluent.intellijplugin.core.util.invokeLater
 import io.confluent.intellijplugin.core.util.MAX_DISPLAYED_STACKTRACE_LENGTH
+import io.confluent.intellijplugin.core.util.invokeLater
 import io.confluent.intellijplugin.core.util.toPresentableText
 import io.confluent.intellijplugin.core.util.truncateForDisplay
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
