@@ -8,6 +8,7 @@ import io.confluent.intellijplugin.core.settings.connections.ConnectionData
 import io.confluent.intellijplugin.core.settings.withValidator
 import io.confluent.intellijplugin.core.ui.components.ConnectionProperty
 import io.confluent.intellijplugin.core.util.toPresentableText
+import io.confluent.intellijplugin.core.util.truncateForDisplay
 import kotlin.reflect.KMutableProperty1
 
 /** Properties could contain also sensitive information and this component stores it in secure storage. */
@@ -58,7 +59,7 @@ abstract class AbstractPropertiesFieldComponent<D : ConnectionData> protected co
                 BdtPropertyComponent.parseProperties(inputText)
                 null
             } catch (t: Throwable) {
-                t.message ?: t.toPresentableText()
+                (t.message ?: t.toPresentableText()).truncateForDisplay()
             }
         }
     }

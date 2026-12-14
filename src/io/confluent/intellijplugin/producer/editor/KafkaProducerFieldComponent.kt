@@ -39,6 +39,7 @@ import io.confluent.intellijplugin.core.util.executeNotOnEdt
 import io.confluent.intellijplugin.core.util.executeNotOnEdtSuspend
 import io.confluent.intellijplugin.core.util.invokeLater
 import io.confluent.intellijplugin.core.util.toPresentableText
+import io.confluent.intellijplugin.core.util.truncateForDisplay
 import io.confluent.intellijplugin.core.rfs.driver.SafeExecutor
 import kotlinx.coroutines.launch
 import io.confluent.intellijplugin.registry.KafkaRegistryFormat
@@ -293,7 +294,7 @@ class KafkaProducerFieldComponent(private val producedEditor: KafkaProducerEdito
             return null
         }
         return if (schemaValidationError != null)
-            schemaValidationError?.message ?: schemaValidationError?.toPresentableText()
+            (schemaValidationError?.message ?: schemaValidationError?.toPresentableText())?.truncateForDisplay()
         else
             validate(fieldTypeComboBox.item ?: KafkaFieldType.STRING, getValueText())
     }
@@ -448,7 +449,7 @@ class KafkaProducerFieldComponent(private val producedEditor: KafkaProducerEdito
                         invokeLater {
                             RfsNotificationUtils.showErrorMessage(
                                 project,
-                                t.message ?: t.toPresentableText(),
+                                (t.message ?: t.toPresentableText()).truncateForDisplay(),
                                 KafkaMessagesBundle.message("message.title")
                             )
                         }
