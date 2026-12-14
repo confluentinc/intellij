@@ -21,7 +21,7 @@ class CustomSchemaControllerTest {
 
     @AfterEach
     fun tearDown() {
-        SwingUtilities.invokeAndWait { Disposer.dispose(controller) }
+        if (::controller.isInitialized) SwingUtilities.invokeAndWait { Disposer.dispose(controller) }
     }
 
     @Test
