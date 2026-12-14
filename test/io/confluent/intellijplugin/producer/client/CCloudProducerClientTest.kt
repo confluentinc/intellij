@@ -204,12 +204,12 @@ class CCloudProducerClientTest {
 
             @Test
             fun `should build BINARY MessagePack bytes for MESSAGEPACK`() {
-                val field = createFieldConfig(KafkaFieldType.MESSAGEPACK, fixture("consumer", "messagepack-value.json").trim())
+                val field = createFieldConfig(KafkaFieldType.MESSAGEPACK, fixture("messagepack", "messagepack-value.json").trim())
                 val data = runBlocking { client.buildRecordData(mockFetcher, field, "test-topic") }
 
                 assertNotNull(data)
                 assertEquals("BINARY", data!!.type)
-                assertEquals(fixture("consumer", "messagepack-value.base64").trim(), data.data)
+                assertEquals(fixture("messagepack", "messagepack-value.base64").trim(), data.data)
             }
         }
 

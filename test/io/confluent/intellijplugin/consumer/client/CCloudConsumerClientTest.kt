@@ -655,11 +655,11 @@ class CCloudConsumerClientTest {
         @Test
         fun `should decode MessagePack bytes to JSON`() = runBlocking<Unit> {
             startWithConfigs(valueType = KafkaFieldType.MESSAGEPACK)
-            val bytes = Base64.getDecoder().decode(fixture("consumer", "messagepack-value.base64").trim())
+            val bytes = Base64.getDecoder().decode(fixture("messagepack", "messagepack-value.base64").trim())
 
             val result = client.extractValue(bytes, "t", mockFetcher, RecordHeaders(), isKey = false)
 
-            assertEquals(fixture("consumer", "messagepack-value.json").trim(), String(result as ByteArray, Charsets.UTF_8))
+            assertEquals(fixture("messagepack", "messagepack-value.json").trim(), String(result as ByteArray, Charsets.UTF_8))
         }
 
         @Test
