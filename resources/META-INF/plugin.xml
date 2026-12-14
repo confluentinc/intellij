@@ -25,8 +25,6 @@
     </applicationListeners>
 
     <extensions defaultExtensionNs="com.intellij">
-        <backgroundPostStartupActivity
-                implementation="io.confluent.intellijplugin.updater.RebrandNotificationActivity"/>
         <errorHandler implementation="io.confluent.intellijplugin.telemetry.KafkaErrorReportSubmitter"/>
 
         <registryKey key="bdide.kafka.tcp.probe.connect.timeout.ms" defaultValue="20000"
