@@ -247,6 +247,7 @@ class SearchQueryParserTest {
                 "\"",
                 "trailing\\",
                 " padded ",
+                "a \"b\\",
             ).forEach { value ->
                 val built = parser.buildSearchText(mapOf(1 to value), "free")
                 assertEquals(ParsedSearch(mapOf(1 to value), "free"), parser.parse(built), "built: $built")
