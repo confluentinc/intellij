@@ -13,6 +13,7 @@ import io.confluent.intellijplugin.ccloud.model.response.ProduceRecordRequest
 import io.confluent.intellijplugin.ccloud.model.response.SchemaVersionResponse
 import io.confluent.intellijplugin.ccloud.model.response.ProduceRecordResponse
 import io.confluent.intellijplugin.common.models.KafkaFieldType
+import io.confluent.intellijplugin.common.models.MessagePackSerializer
 import io.confluent.intellijplugin.consumer.editor.KafkaRecord
 import io.confluent.intellijplugin.consumer.models.ConsumerProducerFieldConfig
 import io.confluent.intellijplugin.core.settings.connections.Property
@@ -355,7 +356,7 @@ class CCloudProducerClient(
             KafkaFieldType.AVRO_CUSTOM -> buildAvroData(field)
             KafkaFieldType.PROTOBUF_CUSTOM -> buildProtobufData(field)
             else -> {
-                // Primitive types (LONG, INTEGER, DOUBLE, FLOAT, BASE64)
+                // Primitive types (LONG, INTEGER, DOUBLE, FLOAT, BASE64, MESSAGEPACK)
                 val valueObj = field.getValueObj() ?: return null
                 val bytes = serializePrimitive(field.type, topic, valueObj)
                 ProduceRecordData(
@@ -579,6 +580,7 @@ class CCloudProducerClient(
             KafkaFieldType.DOUBLE -> DoubleSerializer()
             KafkaFieldType.FLOAT -> FloatSerializer()
             KafkaFieldType.BASE64 -> ByteArraySerializer()
+            KafkaFieldType.MESSAGEPACK -> MessagePackSerializer()
             else -> StringSerializer()
         }
         @Suppress("UNCHECKED_CAST")
