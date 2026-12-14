@@ -5,6 +5,7 @@ import io.confluent.intellijplugin.ccloud.client.CCloudApiException
 import io.confluent.intellijplugin.ccloud.client.CCloudConnectException
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
@@ -37,6 +38,15 @@ class PresentableTextTest {
         // Mimics the AWS SDK credential-chain message that embeds every profile in ~/.aws/config (~2 MB).
         private val hugeMessage = "Unable to load credentials from any of the providers in the chain: " +
                 (1..20_000).joinToString(", ") { "Profile(name=synthetic-profile-$it, properties=[region])" }
+
+        @Test
+        fun `should keep messages differing only past the cap distinct when uncapped`() {
+            val a = IllegalStateException(hugeMessage + "cause A")
+            val b = IllegalStateException(hugeMessage + "cause B")
+
+            assertEquals(a.toPresentableText(), b.toPresentableText())
+            assertNotEquals(a.toPresentableText(Int.MAX_VALUE), b.toPresentableText(Int.MAX_VALUE))
+        }
 
         @Test
         fun `should leave short text unchanged`() {

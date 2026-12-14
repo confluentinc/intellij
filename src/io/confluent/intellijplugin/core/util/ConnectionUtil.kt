@@ -222,14 +222,15 @@ fun String.truncateForDisplay(maxLength: Int = MAX_DISPLAYED_ERROR_LENGTH): @Nls
     return substring(0, cut).trimEnd() + KafkaMessagesBundle.message("error.text.truncated")
 }
 
-fun Throwable.toPresentableText(): @Nls String {
+/** Pass [maxLength] = [Int.MAX_VALUE] for non-display uses (e.g. log de-duplication keys) that must see the full text. */
+fun Throwable.toPresentableText(maxLength: Int = MAX_DISPLAYED_ERROR_LENGTH): @Nls String {
     val source = realSource()
 
     // CCloudApiException already has well-formatted messages, return as-is
     if (source is CCloudApiException) {
-        return (source.message ?: "Unknown error").truncateForDisplay()
+        return (source.message ?: "Unknown error").truncateForDisplay(maxLength)
     }
 
     return (source.javaClass.simpleName.toString() +
-            if (source.message != null) ": " + source.message.toString() else "").truncateForDisplay()
+            if (source.message != null) ": " + source.message.toString() else "").truncateForDisplay(maxLength)
 }
