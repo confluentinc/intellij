@@ -206,7 +206,7 @@ class TestConnectionPanelWrapper<D : ConnectionData>(
 
             val copyAction = DumbAwareAction.create(CommonBundle.message("button.copy"), AllIcons.Actions.Copy) {
                 CopyPasteManager.getInstance().setContents(
-                    StringSelection(detailedErrorMessage + currentStatus.error?.stackTraceToString())
+                    StringSelection(currentStatus.copyableErrorText())
                 )
             }.createButton()
 
@@ -336,6 +336,10 @@ data class ConnectionWarning(
 
     override val icon: Icon = AllIcons.General.NotificationWarning
 }
+
+/** Uncapped text for the details popup's Copy button; the stack trace already starts with the full message. */
+internal fun ConnectionStatus.copyableErrorText(): String =
+    error?.stackTraceToString() ?: additionalErrorDescription ?: ""
 
 data class ConnectionError(
     override val error: Throwable?,
