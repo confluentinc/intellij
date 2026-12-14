@@ -303,6 +303,11 @@ class KafkaSchemaController(
         return DefaultActionGroup(CustomComponentActionImpl(panel))
     }
 
+    /** The shown version, but only while it still matches the picker; null while a new pick loads or failed to show. */
+    private fun actionTarget(): SchemaVersionInfo? = selectedVersionSchema?.takeIf {
+        isStillSelected(it.schemaName, it.version, schemaName, selectedVersion.component.item)
+    }
+
     private fun createRightActionGroup(): DefaultActionGroup {
         val updateSchemaAction = object : DumbAwareAction(
             KafkaMessagesBundle.message("action.create.new.version"),
@@ -314,7 +319,7 @@ class KafkaSchemaController(
             }
 
             override fun actionPerformed(e: AnActionEvent) {
-                val versionInfo = selectedVersionSchema ?: return
+                val versionInfo = actionTarget() ?: return
 
                 KafkaSchemaInfoDialog.showDiff(
                     KafkaMessagesBundle.message("update.dialog.title"),
@@ -337,7 +342,7 @@ class KafkaSchemaController(
             }
 
             override fun update(e: AnActionEvent) {
-                e.presentation.isEnabledAndVisible = selectedVersionSchema != null
+                e.presentation.isEnabledAndVisible = actionTarget() != null
             }
 
             override fun getActionUpdateThread() = ActionUpdateThread.BGT
@@ -346,7 +351,7 @@ class KafkaSchemaController(
         val moreAction = MoreActionGroup()
         moreAction.add(object : DumbAwareAction(KafkaMessagesBundle.message("action.delete.version.text")) {
             override fun actionPerformed(e: AnActionEvent) {
-                val versionSchema = selectedVersionSchema ?: return
+                val versionSchema = actionTarget() ?: return
                 if (dataManager.registryType == KafkaRegistryType.AWS_GLUE) {
                     // AWS Glue: simple dialog, soft delete only
                     val askRes = Messages.showOkCancelDialog(
@@ -386,7 +391,7 @@ class KafkaSchemaController(
 
             override fun update(e: AnActionEvent) {
                 e.presentation.description = ""
-                e.presentation.isEnabledAndVisible = selectedVersionSchema != null && selectedVersion.component.itemCount > 1
+                e.presentation.isEnabledAndVisible = actionTarget() != null && selectedVersion.component.itemCount > 1
                 if (e.presentation.isEnabledAndVisible && dataManager.registryType == KafkaRegistryType.AWS_GLUE) {
                     val versions = selectedVersion.component.getUserData(SchemaVersionsComboboxController.VERSIONS_LIST_KEY)
                     val selectedItem = selectedVersion.component.item

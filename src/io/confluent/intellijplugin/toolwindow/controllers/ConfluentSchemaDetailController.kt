@@ -316,6 +316,11 @@ internal class ConfluentSchemaDetailController(
         return DefaultActionGroup(CustomComponentActionImpl(panel))
     }
 
+    /** The shown version, but only while it still matches the picker; null while a new pick loads or failed to show. */
+    private fun actionTarget(): SchemaVersionInfo? = selectedVersionSchema?.takeIf {
+        isStillSelected(it.schemaName, it.version, schemaName, selectedVersion.component.item)
+    }
+
     private fun createRightActionGroup(): DefaultActionGroup {
         val updateSchemaAction = object : DumbAwareAction(
             KafkaMessagesBundle.message("action.create.new.version"),
@@ -327,7 +332,7 @@ internal class ConfluentSchemaDetailController(
             }
 
             override fun actionPerformed(e: AnActionEvent) {
-                val versionInfo = selectedVersionSchema ?: return
+                val versionInfo = actionTarget() ?: return
 
                 KafkaSchemaInfoDialog.showDiff(
                     KafkaMessagesBundle.message("update.dialog.title"),
@@ -350,7 +355,7 @@ internal class ConfluentSchemaDetailController(
             }
 
             override fun update(e: AnActionEvent) {
-                e.presentation.isEnabledAndVisible = selectedVersionSchema != null
+                e.presentation.isEnabledAndVisible = actionTarget() != null
             }
 
             override fun getActionUpdateThread() = ActionUpdateThread.BGT
@@ -359,7 +364,7 @@ internal class ConfluentSchemaDetailController(
         val moreAction = MoreActionGroup()
         moreAction.add(object : DumbAwareAction(KafkaMessagesBundle.message("action.delete.version.text")) {
             override fun actionPerformed(e: AnActionEvent) {
-                val versionInfo = selectedVersionSchema ?: return
+                val versionInfo = actionTarget() ?: return
 
                 Messages.showCheckboxMessageDialog(
                     KafkaMessagesBundle.message(
@@ -382,7 +387,7 @@ internal class ConfluentSchemaDetailController(
 
             override fun update(e: AnActionEvent) {
                 e.presentation.isEnabledAndVisible =
-                    selectedVersionSchema != null && selectedVersion.component.itemCount > 1
+                    actionTarget() != null && selectedVersion.component.itemCount > 1
             }
 
             override fun getActionUpdateThread() = ActionUpdateThread.BGT
