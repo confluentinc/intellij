@@ -192,6 +192,8 @@ internal class ConfluentSchemaDetailController(
         parsedSchema: ParsedSchema?
     ) {
         onEdtIfCurrent(schemaName) {
+            // A slower parse of a previously selected version must not overwrite the current one.
+            if (selectedVersionSchema != versionInfo) return@onEdtIfCurrent
             schemaView.setText(
                 prettySchema,
                 if (versionInfo.type != KafkaRegistryFormat.PROTOBUF) JsonLanguage.INSTANCE

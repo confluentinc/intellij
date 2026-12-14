@@ -199,6 +199,8 @@ class KafkaSchemaController(
                     if (Disposer.isDisposed(diffViewController)) {
                         return@invokeLater
                     }
+                    // A slower parse of a previously selected version must not overwrite the current one.
+                    if (selectedVersionSchema != it) return@invokeLater
                     schemaView.setText(
                         prettySchema, if (it.type != KafkaRegistryFormat.PROTOBUF) JsonLanguage.INSTANCE
                         else KafkaRegistryUtil.protobufLanguage
