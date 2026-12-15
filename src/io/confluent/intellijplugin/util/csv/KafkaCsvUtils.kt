@@ -3,33 +3,43 @@ package io.confluent.intellijplugin.util.csv
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
 import java.io.File
 
-/** A parsed CSV file: the header row plus at least one data row. Cells are kept as raw strings. */
-class CsvTable(val columns: List<String>, val rows: List<List<String>>)
-
-object KafkaCsvUtils {
-    fun readCsv(path: String): CsvTable {
-        val records = parse(File(path).readText())
-        if (records.size < 2)
-            throw Exception(KafkaMessagesBundle.message("exception.message.csv.is.empty", path))
-        return CsvTable(records.first(), records.drop(1))
+/**
+ * A parsed CSV file with at least one data row. Cells are kept as raw strings.
+ * [columns] holds the header names, or blanks (one per column) for a headerless file.
+ */
+class CsvTable(val columns: List<String>, val rows: List<List<String>>) {
+    init {
+        require(rows.isNotEmpty()) { "CsvTable needs at least one data row" }
     }
 
-    fun getKey(csv: CsvTable, index: Int): String = cell(
-        csv, index, when {
-            "key" in csv.columns -> csv.columns.indexOf("key")
-            csv.columns.size == 2 -> 0
-            else -> -1
-        }
-    )
+    /** Index of the key column, or -1 if there is none. */
+    val keyColumn: Int = columns.indexOf("key").takeIf { it >= 0 } ?: if (columns.size == 2) 0 else -1
 
-    fun getValue(csv: CsvTable, index: Int): String = cell(
-        csv, index, when {
-            "value" in csv.columns -> csv.columns.indexOf("value")
-            csv.columns.size == 2 -> 1
-            csv.columns.size == 1 -> 0
-            else -> -1
-        }
-    )
+    /** Index of the value column, or -1 if there is none. */
+    val valueColumn: Int = columns.indexOf("value").takeIf { it >= 0 } ?: when (columns.size) {
+        2 -> 1
+        1 -> 0
+        else -> -1
+    }
+}
+
+object KafkaCsvUtils {
+    /**
+     * The first row is a header only if it names a `key` or `value` column: the Load from CSV dialog's
+     * other formats (one or two columns) are headerless, and there header names would be ignored anyway.
+     */
+    fun readCsv(path: String): CsvTable {
+        val records = parse(File(path).readText())
+        val header = records.firstOrNull()?.takeIf { "key" in it || "value" in it }
+        val rows = if (header != null) records.drop(1) else records
+        if (rows.isEmpty())
+            throw Exception(KafkaMessagesBundle.message("exception.message.csv.is.empty", path))
+        return CsvTable(header ?: List(rows.first().size) { "" }, rows)
+    }
+
+    fun getKey(csv: CsvTable, index: Int): String = cell(csv, index, csv.keyColumn)
+
+    fun getValue(csv: CsvTable, index: Int): String = cell(csv, index, csv.valueColumn)
 
     private fun cell(csv: CsvTable, index: Int, column: Int): String =
         if (column < 0) "" else csv.rows[index % csv.rows.size].getOrElse(column) { "" }
@@ -83,7 +93,7 @@ object KafkaCsvUtils {
         for (c in text) {
             when {
                 c == '"' -> { quoted = !quoted; started = true }
-                quoted -> {}
+                quoted -> Unit // separators inside quotes don't count
                 c == '\r' || c == '\n' -> if (started) break
                 else -> { started = true; counts.computeIfPresent(c) { _, n -> n + 1 } }
             }
