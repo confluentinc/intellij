@@ -547,16 +547,18 @@ class CCloudClusterDataManager(
         }
     }
 
-    override fun parseSchemaForDisplay(versionInfo: SchemaVersionInfo): Result<ParsedSchema> {
+    override suspend fun parseSchemaForDisplay(versionInfo: SchemaVersionInfo): Result<ParsedSchema> {
         val resolvedRefs = dataPlaneCache.getFetcher()?.let { fetcher ->
-            runBlockingMaybeCancellable { fetchResolvedReferences(fetcher, versionInfo.references) }
+            fetchResolvedReferences(fetcher, versionInfo.references)
         } ?: emptyMap()
-        return KafkaRegistryUtil.parseSchema(
-            versionInfo.type,
-            versionInfo.schema,
-            versionInfo.references,
-            resolvedRefs
-        )
+        return withContext(Dispatchers.Default) {
+            KafkaRegistryUtil.parseSchema(
+                versionInfo.type,
+                versionInfo.schema,
+                versionInfo.references,
+                resolvedRefs
+            )
+        }
     }
 
     override suspend fun getCachedOrLoadSchema(name: String): KafkaSchemaInfo {

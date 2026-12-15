@@ -111,4 +111,29 @@ class ConfluentSchemaDetailControllerHelpersTest {
         AtomicBooleanProperty(hasError),
         AtomicBooleanProperty(isEditMode)
     )
+
+    @Nested
+    @DisplayName("isStillSelected")
+    inner class IsStillSelected {
+
+        @Test
+        fun `should apply when subject and version are still picked`() {
+            assertTrue(isStillSelected("user", 2L, "user", 2L))
+        }
+
+        @Test
+        fun `should skip when a different version is picked`() {
+            assertFalse(isStillSelected("user", 1L, "user", 2L))
+        }
+
+        @Test
+        fun `should skip when a different subject is selected`() {
+            assertFalse(isStillSelected("user", 2L, "address", 2L))
+        }
+
+        @Test
+        fun `should skip when nothing is picked`() {
+            assertFalse(isStillSelected("user", 2L, "user", null))
+        }
+    }
 }
