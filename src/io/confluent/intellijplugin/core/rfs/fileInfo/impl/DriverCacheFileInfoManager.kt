@@ -385,7 +385,7 @@ class DriverCacheFileInfoManager(
         }
 
         is ErrorResult -> {
-            log(pageKey, "Children get from cache. Error: ${new.exception.toPresentableText()}")
+            log(pageKey, "Children get from cache. Error: ${new.exception.toPresentableText(Int.MAX_VALUE)}")
         }
     }
 
@@ -397,7 +397,7 @@ class DriverCacheFileInfoManager(
         }
 
         is ErrorResult -> {
-            log(pageKey, "Children loaded. Error: ${new.exception.toPresentableText()}")
+            log(pageKey, "Children loaded. Error: ${new.exception.toPresentableText(Int.MAX_VALUE)}")
         }
     }
 
