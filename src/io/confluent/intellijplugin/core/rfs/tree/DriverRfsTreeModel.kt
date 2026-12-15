@@ -234,7 +234,9 @@ open class DriverRfsTreeModel(
     private fun updateNode(fileInfo: FileInfo?, error: Throwable?, treePath: TreePath) {
         val node = treePath.lastDriverNode ?: return
 
-        if (node.fileInfo == fileInfo && error?.toPresentableText() == node.error?.toPresentableText()) {
+        if (node.fileInfo == fileInfo &&
+            error?.toPresentableText(Int.MAX_VALUE) == node.error?.toPresentableText(Int.MAX_VALUE)
+        ) {
             log(
                 node.rfsPath,
                 "Ignore node update ${System.identityHashCode(node)}. The same. Loading: ${node.isLoading}"
