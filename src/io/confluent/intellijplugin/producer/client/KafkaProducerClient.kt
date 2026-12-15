@@ -1,6 +1,5 @@
 package io.confluent.intellijplugin.producer.client
 
-import com.intellij.charts.dataframe.DataFrame
 import com.intellij.openapi.diagnostic.thisLogger
 import io.confluent.intellijplugin.consumer.editor.KafkaRecord
 import io.confluent.intellijplugin.consumer.models.ConsumerProducerFieldConfig
@@ -15,6 +14,7 @@ import io.confluent.intellijplugin.producer.models.RecordCompression
 import io.confluent.intellijplugin.registry.KafkaRegistryType
 import io.confluent.intellijplugin.telemetry.TelemetryUtils
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
+import io.confluent.intellijplugin.util.csv.CsvTable
 import io.confluent.intellijplugin.util.csv.KafkaCsvUtils
 import io.confluent.intellijplugin.util.generator.FieldTemplateGenerator
 import io.confluent.intellijplugin.util.generator.GenerateRandomData
@@ -79,7 +79,7 @@ class KafkaProducerClient(
             }
             try {
                 val csvDataFrame = flowParams.csvFile?.let {
-                    KafkaCsvUtils.readDataFrame(it)
+                    KafkaCsvUtils.readCsv(it)
                 }
                 produce(producer, topic, forcePartition, key, value, headers, flowParams, csvDataFrame, onUpdate)
             } finally {
@@ -108,7 +108,7 @@ class KafkaProducerClient(
         value: ConsumerProducerFieldConfig,
         headers: List<Property>,
         flowParams: ProducerFlowParams,
-        csvDf: DataFrame?,
+        csvDf: CsvTable?,
         onUpdate: (Long, List<KafkaRecord>) -> Unit
     ) {
         val partition = try {
@@ -196,7 +196,7 @@ class KafkaProducerClient(
         value: ConsumerProducerFieldConfig,
         headers: List<Property>,
         alreadyProducedCount: Int,
-        csvDf: DataFrame?,
+        csvDf: CsvTable?,
         recordCount: Int = flowParams.flowRecordsCountPerRequest,
         onUpdate: (Long, List<KafkaRecord>) -> Unit
     ): BatchResult {
@@ -288,7 +288,7 @@ class KafkaProducerClient(
         key: ConsumerProducerFieldConfig,
         value: ConsumerProducerFieldConfig,
         headers: List<Property>,
-        csvDf: DataFrame?,
+        csvDf: CsvTable?,
         alreadyProducedCount: Int,
     ): SendResult {
         val correctKey = when {

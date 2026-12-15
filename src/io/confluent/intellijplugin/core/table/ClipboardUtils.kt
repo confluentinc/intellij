@@ -3,7 +3,6 @@ package io.confluent.intellijplugin.core.table
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.ide.CopyPasteManager
-import io.confluent.intellijplugin.core.table.model.DataFrameTableModel
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
 import java.awt.datatransfer.StringSelection
 import javax.swing.JTable
@@ -41,21 +40,9 @@ object ClipboardUtils {
     }
 
     fun appendData(builder: StringBuilder, table: JTable, selectedRows: IntArray, selectedColumns: IntArray) {
-        val dataframe = (table.model as? DataFrameTableModel)?.dataFrame
-
         for (row in selectedRows.withIndex()) {
             for (column in selectedColumns.withIndex()) {
-
-                if (dataframe != null) {
-                    val modelRow = table.convertRowIndexToModel(row.value)
-                    val modelColumn = table.convertColumnIndexToModel(column.value)
-
-                    if (!dataframe[modelColumn].isNull(modelRow)) {
-                        dataframe[modelColumn][modelRow]?.let { builder.append(escape(it)) }
-                    }
-                } else {
-                    table.getValueAt(row.value, column.value)?.let { builder.append(escape(it)) }
-                }
+                table.getValueAt(row.value, column.value)?.let { builder.append(escape(it)) }
 
                 if (column.index < selectedColumns.size - 1) {
                     builder.append(CELL_BREAK)
