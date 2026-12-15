@@ -4,7 +4,6 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.project.Project
 import com.intellij.ssh.SshSession
-import com.intellij.ssh.connectionBuilder
 import com.intellij.ssh.ui.unified.SshUiData
 import com.intellij.util.containers.MultiMap
 import com.intellij.util.net.NetUtils
@@ -120,7 +119,7 @@ object BdtSshTunnelService {
 
     private fun getOrCreateSession(tunnelInfo: ConnectionSshTunnelInfo, project: Project?): SshSession {
         val sshConfig = tunnelInfo.sshConfig
-        val connectionBuilder = SshUiData(sshConfig).connectionBuilder(project)
+        val connectionBuilder = SshConnectionBuilders.create(SshUiData(sshConfig), project)
         return try {
             connectionBuilder.withConnectionTimeout(RFS_DEFAULT_TIMEOUT.toLong(), TimeUnit.MILLISECONDS).connect()
         } catch (t: Throwable) {
