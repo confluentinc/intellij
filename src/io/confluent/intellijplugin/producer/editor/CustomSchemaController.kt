@@ -19,7 +19,8 @@ import io.confluent.intellijplugin.common.settings.StorageProducerConfig
 import io.confluent.intellijplugin.consumer.models.CustomSchemaData
 import io.confluent.intellijplugin.core.rfs.util.RfsNotificationUtils
 import io.confluent.intellijplugin.core.settings.getValidationInfo
-import io.confluent.intellijplugin.core.settings.withNonEmptyValidator
+import io.confluent.intellijplugin.core.settings.getValidator
+import io.confluent.intellijplugin.core.settings.withValidator
 import io.confluent.intellijplugin.core.ui.revalidateOnLinesChanged
 import io.confluent.intellijplugin.core.util.executeNotOnEdt
 import io.confluent.intellijplugin.core.util.invokeLater
@@ -85,7 +86,8 @@ class CustomSchemaController(
             customSchemaFile =
                 textFieldWithBrowseButton(KafkaMessagesBundle.message("choose.schema.file")).align(AlignX.FILL)
                     .resizableColumn()
-            customSchemaFile.component.jbTextField.withNonEmptyValidator(this@CustomSchemaController)
+            customSchemaFile.component.jbTextField.withValidator(this@CustomSchemaController, ::schemaFileError)
+                .getValidator()?.enableValidation()
             customSchema.component.size.height = 100
 
             customSchemaImplicit = cell(customSchema.component).align(AlignX.FILL).resizableColumn()
@@ -108,10 +110,9 @@ class CustomSchemaController(
     fun getSchema(): ParsedSchema {
         val schemaText = when (customSchemaSource.selectedItem) {
             KafkaCustomSchemaSource.FILE -> {
-                val file = File(customSchemaFile.component.text)
-                if (file.exists()) {
-                    file.readText()
-                } else throw FileNotFoundException("File not found")
+                val path = customSchemaFile.component.text
+                schemaFileError(path)?.let { throw FileNotFoundException(it) }
+                File(path).readText()
             }
 
             KafkaCustomSchemaSource.IMPLICIT -> customSchema.text
@@ -154,6 +155,12 @@ class CustomSchemaController(
         if (customSchemaSource.selectedItem == KafkaCustomSchemaSource.FILE) {
             customSchemaFile.component.text = schemaData?.customFile ?: ""
         } else customSchema.setText(schemaData?.customSchemaImplicit ?: "", getInnerLang())
+    }
+
+    private fun schemaFileError(path: String): String? = when {
+        path.isBlank() -> KafkaMessagesBundle.message("validator.schema.file.empty")
+        !File(path).isFile -> KafkaMessagesBundle.message("validator.file.not.found", path)
+        else -> null
     }
 
     private fun getInnerLang(): Language = when (innerType) {
