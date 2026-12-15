@@ -30,6 +30,7 @@ import io.confluent.intellijplugin.registry.KafkaRegistryType
 import io.confluent.intellijplugin.registry.SchemaVersionInfo
 import io.confluent.intellijplugin.toolwindow.config.KafkaToolWindowSettings
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
+import io.confluent.kafka.schemaregistry.ParsedSchema
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -272,7 +273,8 @@ abstract class BaseClusterDataManager(
 
     abstract fun getSchemaVersionInfo(schemaName: String, version: Long): Promise<SchemaVersionInfo>
 
-    abstract fun parseSchemaForDisplay(versionInfo: SchemaVersionInfo): Result<io.confluent.kafka.schemaregistry.ParsedSchema>
+    /** Suspends so parsing (and any reference fetch) can never run on the EDT. */
+    abstract suspend fun parseSchemaForDisplay(versionInfo: SchemaVersionInfo): Result<ParsedSchema>
 
     // Schema write operations - override in subclasses that support writes (KafkaDataManager)
     open fun updateSchema(versionInfo: SchemaVersionInfo, newSchema: String): Promise<Unit> {
