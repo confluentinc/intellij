@@ -7,6 +7,7 @@ import com.intellij.testFramework.junit5.TestApplication
 import io.confluent.intellijplugin.common.models.KafkaFieldType
 import io.confluent.intellijplugin.consumer.editor.KafkaRecord
 import io.confluent.intellijplugin.consumer.editor.KafkaRecordsOutput
+import io.confluent.intellijplugin.core.table.filters.SearchQueryParser
 import io.confluent.intellijplugin.core.table.filters.TableFilterHeader
 import io.confluent.intellijplugin.core.table.renderers.DateRenderer
 import io.confluent.intellijplugin.registry.KafkaRegistryFormat
@@ -222,6 +223,24 @@ class SearchBarControllerTest {
             // And after the sync, a second flush finds no pending work — proves no loop.
             controller.waitForPendingInTest()
             assertEquals("topic:topicB", controller.searchField.text)
+        }
+
+        @Test
+        fun `editing a column value with quotes and spaces replaces its token instead of appending`() {
+            loadRows(listOf(record("topicA", "k1", "{\"tempf\": \"60.3\"}", 0, 100L)))
+            setEditorAndFlush(modelIndex = 3, text = "\"tempf\":60.3")
+            setEditorAndFlush(modelIndex = 3, text = "\"tempf\": \"60.3\"")
+            setEditorAndFlush(modelIndex = 3, text = "\"tempf\": \"60.3\"")
+
+            val parsed = SearchQueryParser(SearchBarController.searchKeyMap(false)).parse(controller.searchField.text)
+            assertEquals(mapOf(3 to "\"tempf\": \"60.3\""), parsed.columnFilters)
+            assertEquals("", parsed.freeText)
+            assertEquals(1, visibleRowCount())
+
+            // Global bar -> column direction round-trips the same token back into the editor.
+            setSearchAndFlush(controller.searchField.text + " ")
+            val valueEditor = filterHeader.columnsController!!.first { it?.modelIndex == 3 }!!
+            assertEquals("\"tempf\": \"60.3\"", valueEditor.text)
         }
 
         @Test
