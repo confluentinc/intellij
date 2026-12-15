@@ -27,8 +27,10 @@ import io.confluent.intellijplugin.core.settings.connections.ConnectionTestingSe
 import io.confluent.intellijplugin.core.settings.fields.WrappedComponent
 import io.confluent.intellijplugin.core.settings.isValidateable
 import io.confluent.intellijplugin.core.ui.*
+import io.confluent.intellijplugin.core.util.MAX_DISPLAYED_STACKTRACE_LENGTH
 import io.confluent.intellijplugin.core.util.async.JobHandle
 import io.confluent.intellijplugin.core.util.toPresentableText
+import io.confluent.intellijplugin.core.util.truncateForDisplay
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
 import kotlinx.coroutines.*
 import java.awt.*
@@ -182,7 +184,8 @@ class TestConnectionPanelWrapper<D : ConnectionData>(
 
         private fun showDetailsPopup() {
             var detailedErrorMessage =
-                currentStatus.error?.toPresentableText() ?: currentStatus.additionalErrorDescription ?: ""
+                currentStatus.error?.toPresentableText()
+                    ?: currentStatus.additionalErrorDescription?.truncateForDisplay() ?: ""
             detailedErrorMessage = detailedErrorMessage
                 .replace("\n", "<br>")
                 .replace("\\\"", "\"")
@@ -203,7 +206,7 @@ class TestConnectionPanelWrapper<D : ConnectionData>(
 
             val copyAction = DumbAwareAction.create(CommonBundle.message("button.copy"), AllIcons.Actions.Copy) {
                 CopyPasteManager.getInstance().setContents(
-                    StringSelection(detailedErrorMessage + currentStatus.error?.stackTraceToString())
+                    StringSelection(currentStatus.copyableErrorText())
                 )
             }.createButton()
 
@@ -253,7 +256,7 @@ class TestConnectionPanelWrapper<D : ConnectionData>(
                 if (throwable != null) {
                     val stackScrollPane = ScrollPaneFactory.createScrollPane(JTextArea().apply {
                         lineWrap = false
-                        text = throwable.stackTraceToString()
+                        text = throwable.stackTraceToString().truncateForDisplay(MAX_DISPLAYED_STACKTRACE_LENGTH)
                         caretPosition = 0
                     }, true)
 
@@ -333,6 +336,10 @@ data class ConnectionWarning(
 
     override val icon: Icon = AllIcons.General.NotificationWarning
 }
+
+/** Uncapped text for the details popup's Copy button; the stack trace already starts with the full message. */
+internal fun ConnectionStatus.copyableErrorText(): String =
+    error?.stackTraceToString() ?: additionalErrorDescription ?: ""
 
 data class ConnectionError(
     override val error: Throwable?,

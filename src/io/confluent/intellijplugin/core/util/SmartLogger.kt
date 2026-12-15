@@ -12,7 +12,7 @@ class SmartLogger<T>(clazz: Class<T>) {
     fun warn(t: Throwable) = warn("", t)
 
     fun warn(message: String, throwable: Throwable) {
-        val newMsg = message + "@" + throwable.toPresentableText()
+        val newMsg = message + "@" + throwable.toPresentableText(Int.MAX_VALUE)
         if (newMsg == prevWarnMessage) {
             logger.debug(message, throwable)
             return
@@ -30,7 +30,7 @@ class SmartLogger<T>(clazz: Class<T>) {
     }
 
     fun info(message: String, throwable: Throwable?) {
-        val newMsg = message + "@" + (throwable?.toPresentableText() ?: "")
+        val newMsg = message + "@" + (throwable?.toPresentableText(Int.MAX_VALUE) ?: "")
         if (newMsg == prevInfoMessage) {
             logger.debug(message, throwable)
             return
