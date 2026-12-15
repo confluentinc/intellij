@@ -1,7 +1,6 @@
 package io.confluent.intellijplugin.core.settings
 
 import com.intellij.ide.plugins.DynamicPluginListener
-import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
@@ -13,7 +12,6 @@ import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.ProjectManager
 import io.confluent.intellijplugin.core.constants.BdtPlugins
 import io.confluent.intellijplugin.core.util.invokeLater
-import io.confluent.intellijplugin.settings.KafkaUIUtils
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
 
 @State(
@@ -103,11 +101,6 @@ class GlobalConnectionSettings : ConnectionSettingsBase() {
             } else {
                 logger.info("No legacy settings file found")
                 // Don't mark migration complete, user might import old settings later
-                // But show notification once with workaround info
-                if (!migrationNotificationShown) {
-                    showNoLegacyNotification()
-                    migrationNotificationShown = true
-                }
             }
         } catch (e: Exception) {
             logger.warn("Failed to migrate legacy global connections", e)
@@ -145,45 +138,6 @@ class GlobalConnectionSettings : ConnectionSettingsBase() {
                 logger.debug("Migration notification displayed successfully")
             } catch (e: Exception) {
                 logger.warn("Failed to show migration notification", e)
-            }
-        }
-    }
-
-    private fun showNoLegacyNotification() {
-        logger.debug("Scheduling no-legacy notification")
-        invokeLater {
-            logger.debug("Creating no-legacy notification")
-            try {
-                val notificationGroup = NotificationGroupManager.getInstance()
-                    .getNotificationGroup("kafka")
-
-                val notification = notificationGroup.createNotification(
-                    KafkaMessagesBundle.message("migration.notification.no.legacy.title"),
-                    KafkaMessagesBundle.message("migration.notification.no.legacy.content"),
-                    NotificationType.INFORMATION
-                )
-
-                notification.addAction(
-                    NotificationAction.create(KafkaMessagesBundle.message("migration.notification.multiversion.title")) { _, _ ->
-                        KafkaUIUtils.showMultiVersionInfoDialog()
-                        notification.expire()
-                    }
-                )
-
-                // Show notification in all open projects, or without project context if none are open
-                val openProjects = ProjectManager.getInstance().openProjects
-                if (openProjects.isNotEmpty()) {
-                    openProjects.forEach { project ->
-                        if (!project.isDisposed) {
-                            notification.notify(project)
-                        }
-                    }
-                } else {
-                    notification.notify(null)
-                }
-                logger.debug("No-legacy notification displayed successfully")
-            } catch (e: Exception) {
-                logger.warn("Failed to show no-legacy notification", e)
             }
         }
     }
