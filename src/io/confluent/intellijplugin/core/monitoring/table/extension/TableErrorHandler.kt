@@ -16,6 +16,7 @@ import io.confluent.intellijplugin.core.monitoring.data.model.RemoteInfo
 import io.confluent.intellijplugin.core.monitoring.table.DataTable
 import io.confluent.intellijplugin.core.monitoring.table.TableEventListener
 import io.confluent.intellijplugin.core.util.toPresentableText
+import io.confluent.intellijplugin.core.util.truncateForDisplay
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
 import java.awt.Point
 import javax.swing.JViewport
@@ -61,7 +62,7 @@ class TableErrorHandler<T : RemoteInfo> private constructor(
             clear()
             appendText(KafkaMessagesBundle.message("table.loading.error", msg), SimpleTextAttributes.ERROR_ATTRIBUTES)
 
-            val message: String? = e?.message ?: e?.toPresentableText()
+            val message: String? = (e?.message ?: e?.toPresentableText())?.truncateForDisplay()
             if (!message.isNullOrBlank()) {
                 val linkText = KafkaMessagesBundle.message("table.loading.error.original")
                 appendLine(linkText, SimpleTextAttributes.LINK_ATTRIBUTES) {
