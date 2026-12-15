@@ -1,6 +1,5 @@
 package io.confluent.intellijplugin.producer.client
 
-import com.intellij.charts.dataframe.DataFrame
 import com.intellij.openapi.diagnostic.thisLogger
 import io.confluent.intellijplugin.ccloud.client.CCloudApiException
 import io.confluent.intellijplugin.ccloud.client.CCloudRestClient
@@ -33,6 +32,7 @@ import io.confluent.kafka.schemaregistry.protobuf.MessageIndexes
 import io.confluent.kafka.serializers.schema.id.SchemaId
 import io.confluent.intellijplugin.util.generator.FieldTemplateGenerator
 import io.confluent.intellijplugin.util.generator.GenerateRandomData
+import io.confluent.intellijplugin.util.csv.CsvTable
 import io.confluent.intellijplugin.util.csv.KafkaCsvUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -138,7 +138,7 @@ class CCloudProducerClient(
 
         val schemaCache = resolveSchemaCache(fetcher, key, value)
 
-        val csvDataFrame = flowParams.csvFile?.let { KafkaCsvUtils.readDataFrame(it) }
+        val csvDataFrame = flowParams.csvFile?.let { KafkaCsvUtils.readCsv(it) }
         var produced = 0
 
         when (flowParams.mode) {
@@ -215,7 +215,7 @@ class CCloudProducerClient(
         forcePartition: Int,
         flowParams: ProducerFlowParams,
         alreadyProducedCount: Int,
-        csvDataFrame: DataFrame?,
+        csvDataFrame: CsvTable?,
         schemaCache: Map<String, SchemaVersionResponse>,
         onUpdate: (Long, List<KafkaRecord>) -> Unit
     ): Boolean {
@@ -272,7 +272,7 @@ class CCloudProducerClient(
     private fun resolveFieldValue(
         field: ConsumerProducerFieldConfig,
         generateRandom: Boolean,
-        csvDataFrame: DataFrame?,
+        csvDataFrame: CsvTable?,
         recordIndex: Int,
         isKey: Boolean
     ): ConsumerProducerFieldConfig {

@@ -1,6 +1,5 @@
 package io.confluent.intellijplugin.producer.client
 
-import com.intellij.charts.dataframe.DataFrame
 import com.intellij.testFramework.junit5.TestApplication
 import io.confluent.intellijplugin.client.KafkaClient
 import io.confluent.intellijplugin.common.models.KafkaFieldType
@@ -14,6 +13,7 @@ import io.confluent.intellijplugin.producer.models.RecordCompression
 import io.confluent.intellijplugin.registry.KafkaRegistryFormat
 import io.confluent.intellijplugin.registry.KafkaRegistryType
 import io.confluent.intellijplugin.rfs.KafkaConnectionData
+import io.confluent.intellijplugin.util.csv.CsvTable
 import io.confluent.intellijplugin.util.csv.KafkaCsvUtils
 import org.apache.kafka.clients.producer.KafkaProducer
 import org.apache.kafka.clients.producer.ProducerConfig
@@ -197,7 +197,7 @@ class KafkaProducerClientTest {
             producer: KafkaProducer<Any, Any>,
             flowParams: ProducerFlowParams,
             forcePartition: Int = -1,
-            csvDf: DataFrame? = null
+            csvDf: CsvTable? = null
         ): List<KafkaRecord> {
             val client = createClient().apply {
                 sendTimeoutMs = 10
@@ -213,8 +213,8 @@ class KafkaProducerClientTest {
         }
 
         /** Rows k0..k2 from `fixtures/producer/csv-records.csv`. */
-        private fun csvRecords(): DataFrame =
-            KafkaCsvUtils.readDataFrame(File(javaClass.getResource("/fixtures/producer/csv-records.csv")!!.toURI()).path)
+        private fun csvRecords(): CsvTable =
+            KafkaCsvUtils.readCsv(File(javaClass.getResource("/fixtures/producer/csv-records.csv")!!.toURI()).path)
 
         private fun sentKeys(producer: KafkaProducer<Any, Any>, times: Int): List<Any?> {
             val captor = argumentCaptor<ProducerRecord<Any, Any>>()
