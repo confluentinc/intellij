@@ -92,7 +92,7 @@ class KafkaRegistryUtilTest {
 
             val dataManager = mock<BaseClusterDataManager> {
                 on { runBlocking { getLatestVersionInfo("User") } } doReturn versionInfo
-                on { parseSchemaForDisplay(versionInfo) } doReturn
+                onBlocking { parseSchemaForDisplay(versionInfo) } doReturn
                     KafkaRegistryUtil.parseSchema(versionInfo.type, versionInfo.schema, versionInfo.references)
             }
 
@@ -124,7 +124,7 @@ class KafkaRegistryUtilTest {
                 val registryClient = createRegistryClient()
                 val dataManager = mock<BaseClusterDataManager> {
                     on { runBlocking { getLatestVersionInfo("User") } } doReturn versionInfo
-                    on { parseSchemaForDisplay(versionInfo) } doReturn
+                    onBlocking { parseSchemaForDisplay(versionInfo) } doReturn
                         KafkaRegistryUtil.parseSchema(
                             versionInfo.type, versionInfo.schema, registryClient, references
                         )
