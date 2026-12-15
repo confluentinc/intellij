@@ -3,6 +3,7 @@ package io.confluent.intellijplugin.util.csv
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.writeText
@@ -98,6 +99,22 @@ class KafkaCsvUtilsTest {
             assertEquals("v", KafkaCsvUtils.getValue(two, 0))
             assertEquals("", KafkaCsvUtils.getKey(one, 0))
             assertEquals("v", KafkaCsvUtils.getValue(one, 0))
+        }
+
+        @Test
+        fun `should reject a table with no data rows`() {
+            assertThrows<IllegalArgumentException> { CsvTable(listOf("key", "value"), emptyList()) }
+        }
+
+        @Test
+        fun `should resolve key and value columns once from the header`() {
+            assertEquals(2 to 0, named.keyColumn to named.valueColumn)
+            val keyOnly = CsvTable(listOf("other", "key", "x"), listOf(listOf("a", "b", "c")))
+            assertEquals(1 to -1, keyOnly.keyColumn to keyOnly.valueColumn)
+            val two = CsvTable(listOf("", ""), listOf(listOf("k", "v")))
+            assertEquals(0 to 1, two.keyColumn to two.valueColumn)
+            val one = CsvTable(listOf(""), listOf(listOf("v")))
+            assertEquals(-1 to 0, one.keyColumn to one.valueColumn)
         }
 
         @Test

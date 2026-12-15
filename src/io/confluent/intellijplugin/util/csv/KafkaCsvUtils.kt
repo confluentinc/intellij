@@ -7,7 +7,21 @@ import java.io.File
  * A parsed CSV file with at least one data row. Cells are kept as raw strings.
  * [columns] holds the header names, or blanks (one per column) for a headerless file.
  */
-class CsvTable(val columns: List<String>, val rows: List<List<String>>)
+class CsvTable(val columns: List<String>, val rows: List<List<String>>) {
+    init {
+        require(rows.isNotEmpty()) { "CsvTable needs at least one data row" }
+    }
+
+    /** Index of the key column, or -1 if there is none. */
+    val keyColumn: Int = columns.indexOf("key").takeIf { it >= 0 } ?: if (columns.size == 2) 0 else -1
+
+    /** Index of the value column, or -1 if there is none. */
+    val valueColumn: Int = columns.indexOf("value").takeIf { it >= 0 } ?: when (columns.size) {
+        2 -> 1
+        1 -> 0
+        else -> -1
+    }
+}
 
 object KafkaCsvUtils {
     /**
@@ -23,22 +37,9 @@ object KafkaCsvUtils {
         return CsvTable(header ?: List(rows.first().size) { "" }, rows)
     }
 
-    fun getKey(csv: CsvTable, index: Int): String = cell(
-        csv, index, when {
-            "key" in csv.columns -> csv.columns.indexOf("key")
-            csv.columns.size == 2 -> 0
-            else -> -1
-        }
-    )
+    fun getKey(csv: CsvTable, index: Int): String = cell(csv, index, csv.keyColumn)
 
-    fun getValue(csv: CsvTable, index: Int): String = cell(
-        csv, index, when {
-            "value" in csv.columns -> csv.columns.indexOf("value")
-            csv.columns.size == 2 -> 1
-            csv.columns.size == 1 -> 0
-            else -> -1
-        }
-    )
+    fun getValue(csv: CsvTable, index: Int): String = cell(csv, index, csv.valueColumn)
 
     private fun cell(csv: CsvTable, index: Int, column: Int): String =
         if (column < 0) "" else csv.rows[index % csv.rows.size].getOrElse(column) { "" }
