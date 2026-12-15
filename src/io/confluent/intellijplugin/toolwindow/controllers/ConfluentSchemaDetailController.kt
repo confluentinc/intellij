@@ -11,7 +11,7 @@ import com.intellij.openapi.actionSystem.impl.MoreActionGroup
 import com.intellij.openapi.actionSystem.toolbarLayout.ToolbarLayoutStrategy
 import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.observable.properties.AtomicBooleanProperty
-import com.intellij.openapi.observable.properties.BooleanProperty
+import com.intellij.openapi.observable.properties.ObservableMutableProperty
 import com.intellij.openapi.observable.util.and
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
@@ -420,10 +420,10 @@ internal class ConfluentSchemaDetailController(
 /** null = still loading, empty = no versions found, otherwise selects the first version. */
 internal fun applyVersionsState(
     versions: List<Long>?,
-    isLoading: BooleanProperty,
-    hasContent: BooleanProperty,
-    hasError: BooleanProperty,
-    isEditModeAvailable: BooleanProperty,
+    isLoading: ObservableMutableProperty<Boolean>,
+    hasContent: ObservableMutableProperty<Boolean>,
+    hasError: ObservableMutableProperty<Boolean>,
+    isEditModeAvailable: ObservableMutableProperty<Boolean>,
     onSelectFirstVersion: (Long) -> Unit
 ) {
     isEditModeAvailable.set((versions?.size ?: 0) > 1)
