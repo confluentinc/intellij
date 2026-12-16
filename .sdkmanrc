@@ -4,4 +4,4 @@
 # See https://sdkman.io/usage#config
 
 gradle=9.9.4
-java=24.0.2-tem
+java=21.0.13.1+2-tem
