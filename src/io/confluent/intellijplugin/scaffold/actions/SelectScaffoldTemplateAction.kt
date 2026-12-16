@@ -2,7 +2,6 @@ package io.confluent.intellijplugin.scaffold.actions
 
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
-import com.intellij.ide.impl.OpenProjectTask
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.asContextElement
@@ -16,6 +15,7 @@ import com.intellij.openapi.project.ex.ProjectManagerEx
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.platform.PlatformProjectOpenProcessor
 import com.intellij.platform.ide.progress.withBackgroundProgress
 import io.confluent.intellijplugin.core.monitoring.toolwindow.MainTreeController.Companion.dataManager
 import io.confluent.intellijplugin.core.monitoring.toolwindow.MainTreeController.Companion.rfsPath
@@ -54,13 +54,13 @@ class SelectScaffoldTemplateAction(
         )
     },
     private val projectOpener: suspend (Path) -> Unit = { path ->
-        ProjectManagerEx.getInstanceEx().openProjectAsync(path, OpenProjectTask {
-            forceOpenInNewFrame = true
-            isNewProject = true
-            isProjectCreatedWithWizard = true
-            useDefaultProjectAsTemplate = true
-            runConfigurators = true
-        })
+        // Don't use the inline `OpenProjectTask { }` builder: it inlines a constructor and a
+        // `runConfigurators` setter whose signatures changed in 2026.3, so it crashes there.
+        // These options (runConfigurators, isNewProject, useDefaultProjectAsTemplate) are what
+        // File > Open uses for a new directory, and the call keeps the same signature on 261 and 263.
+        val options = PlatformProjectOpenProcessor.createOptionsToOpenDotIdeaOrCreateNewIfNotExists(path, null)
+            .withForceOpenInNewFrame(true)
+        ProjectManagerEx.getInstanceEx().openProjectAsync(path, options)
     }
 ) : DumbAwareAction() {
 
