@@ -200,6 +200,9 @@ Custom extension point `connectionSettingProvider` defined in `plugin.xml` for p
 
 ## Common Mistakes to Avoid
 
+Before calling a fix or feature done, or opening/porting a PR, run the `regression-checks` skill
+(`.claude/skills/regression-checks/`). It lists the checks that would have caught the v261.0 escapes.
+
 - Blocking EDT with network calls or long computations
 - Holding `Project` references in application-level services
 - Forgetting to dispose resources (listeners, coroutine scopes)

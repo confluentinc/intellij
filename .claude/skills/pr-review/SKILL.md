@@ -141,6 +141,11 @@ For each changed file, verify compliance with project standards:
 - [ ] **Minimal changes**: Only necessary changes, no unrelated refactoring
 - [ ] **Precise imports**: No unused imports
 
+#### Regression Checks
+
+- [ ] Apply the sections of `.claude/skills/regression-checks/SKILL.md` that match the diff: plugin.xml or
+      platform APIs, dependency bumps, enum/`when` additions, parsers, retry/cancellation, release-branch ports
+
 ### 4. Security Considerations
 
 Flag any changes that:
