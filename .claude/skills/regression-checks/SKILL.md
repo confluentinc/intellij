@@ -42,7 +42,10 @@ signatures.
   `intellij.charts` exists in 261 but moved to a separate plugin in 263 (#675 → #690).
 - **Calling a platform Kotlin function without passing all its default arguments** compiles to a synthetic
   `foo$default` with a fixed JVM signature. If the platform adds a parameter, you get `NoSuchMethodError`
-  (#715). Call an overload with an explicit, stable signature.
+  (#715). Picking a shorter argument list in Kotlin isn't enough. In #715 the two-argument overload already
+  existed, and Kotlin still emitted `connectionBuilder$default`. Call it through a small Java bridge
+  (`SshConnectionBuilders.java`), which binds to the exact overload. Then confirm the emitted call with
+  `javap -c -p` on the compiled class: no `$default`.
 - **Type against the broadest stable platform interface** (`ObservableMutableProperty<Boolean>`), not
   specialized ones (`BooleanProperty`, removed in 263, #716).
 - **Don't fix a removed API by deleting the call.** Find out what the setting did and how the new version
@@ -128,8 +131,9 @@ These were the most-reviewed PRs of the cycle (#650–#662, #672, #677). Reviewe
   `Retry-After` (#660 vs #658: reconcile them, don't diverge).
 - **Reject non-finite numeric input** (NaN or Infinity from JWT claims or multipliers) at construction (#657,
   #672).
-- **Blocking IO ignores coroutine cancellation.** `Socket.connect` needs `checkCanceled()` or a bounded
-  timeout (#651).
+- **Blocking IO ignores coroutine cancellation.** Give `Socket.connect` an explicit, bounded connect
+  timeout (#651). `checkCanceled()` only takes effect when it runs, so it can't interrupt a connect that is
+  already blocking. Use it *between* attempts, as well as the timeout, never instead of it.
 - A cancelled dependent promise doesn't cancel its source (`AsyncPromise.onError()`, #652).
 - Tests must not depend on wall-clock timing. Use injectable clocks and backoff, or they flake on CI and
   slow the suite (#650, #659, #672).
