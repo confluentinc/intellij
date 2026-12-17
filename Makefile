@@ -119,6 +119,11 @@ SDKMAN_INIT = source "$(HOME)/.sdkman/bin/sdkman-init.sh"
 # Gradle command using wrapper (consistent with build.gradle.kts)
 GRADLE = $(SDKMAN_INIT) && ./gradlew
 
+# PR builds skip the settings search index (it launches a headless IDE); main and releases still build it
+ifeq ($(SEMAPHORE_GIT_REF_TYPE),pull-request)
+PR_GRADLE_ARGS := -PskipSearchableOptions=true
+endif
+
 .PHONY: setup-sdk
 setup-sdk:
 	# Install SDKMAN! (https://sdkman.io/install/#ci-mode) if restored in cache already
@@ -130,7 +135,7 @@ setup-sdk:
 
 .PHONY: build
 build: setup-sdk
-	$(GRADLE) build -Dorg.gradle.console=plain
+	$(GRADLE) build -Dorg.gradle.console=plain $(PR_GRADLE_ARGS)
 
 # prepare the IntelliJ plugin sandbox with all dependencies (without running tests), which is
 # required for the `collect-notices-binary` target to gather all NOTICE files from dependency JARs
@@ -154,7 +159,7 @@ E2E_TAG_ARGS = $(if $(E2E_TAGS),-Pe2eTags='$(E2E_TAGS)')
 .PHONY: test-ui
 ifeq ($(CI),true)
 test-ui: setup-sdk
-	$(GRADLE) testUi -Dorg.gradle.console=plain $(E2E_TAG_ARGS) $(TEST_UI_ARGS)
+	$(GRADLE) testUi -Dorg.gradle.console=plain $(PR_GRADLE_ARGS) $(E2E_TAG_ARGS) $(TEST_UI_ARGS)
 else
 test-ui:
 	testUi/docker/run.sh $(E2E_TAG_ARGS) $(TEST_UI_ARGS)
