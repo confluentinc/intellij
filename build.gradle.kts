@@ -1,8 +1,10 @@
+import org.gradle.process.ExecOperations
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import javax.inject.Inject
 
-rootProject.extensions.add("gradle.version", "8.14.3")
+rootProject.extensions.add("gradle.version", "9.9.4")
 rootProject.extensions.add("kotlin.jvmTarget", "21")
 rootProject.extensions.add("kotlin.freeCompilerArgs", listOf("-Xjvm-default=all"))
 rootProject.extensions.add("java.sourceCompatibility", "21")
@@ -27,7 +29,7 @@ sentry {
 }
 
 // Generate SentryConfig.kt with embedded DSN at build time
-val generateSentryConfig by tasks.registering {
+val generateSentryConfig = tasks.register("generateSentryConfig") {
     val outputDir = layout.buildDirectory.dir("generated/sources/sentryconfig/kotlin")
     val sentryDsn = System.getenv("SENTRY_DSN") ?: ""
 
@@ -53,7 +55,7 @@ val generateSentryConfig by tasks.registering {
 }
 
 // Generate SegmentConfig.kt with embedded write key at build time
-val generateSegmentConfig by tasks.registering {
+val generateSegmentConfig = tasks.register("generateSegmentConfig") {
     val outputDir = layout.buildDirectory.dir("generated/sources/segmentconfig/kotlin")
     val segmentWriteKey = System.getenv("SEGMENT_WRITE_KEY") ?: ""
 
@@ -300,9 +302,17 @@ openApiGenerate {
     )
 }
 
+// Gradle 9 removed `Project.exec`, so task actions get `ExecOperations` injected instead
+interface InjectedExecOps {
+    @get:Inject
+    val execOps: ExecOperations
+}
+
 // Fix kotlin.Any types caused by ambiguous allOf compositions in upstream OpenAPI spec
 tasks.named("openApiGenerate") {
     outputs.dir(file("$rootDir/gen"))
+    val injected = project.objects.newInstance<InjectedExecOps>()
+    val root = rootDir
 
     doLast {
         // Apply patches to fix type issues from ambiguous OpenAPI spec
@@ -313,8 +323,8 @@ tasks.named("openApiGenerate") {
             "fix-template-spec-types.patch",
             "fix-template-collection-spec-types.patch"
         ).forEach { patchFile ->
-            exec {
-                workingDir = rootDir
+            injected.execOps.exec {
+                workingDir = root
                 commandLine = listOf("git", "apply", "--directory=gen", "openapi/patches/$patchFile")
             }
         }
