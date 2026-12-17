@@ -112,6 +112,7 @@ include ./mk-include/cc-end.mk
 ### END INCLUDES ###
 
 include ./mk-files/ci-build-cache.mk
+include ./mk-files/e2e.mk
 
 # SDKMAN initialization
 SDKMAN_INIT = source "$(HOME)/.sdkman/bin/sdkman-init.sh"

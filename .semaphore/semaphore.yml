@@ -39,6 +39,7 @@ global_job_config:
 
 blocks:
   - name: "Build, Test, Release"
+    dependencies: []
     run:
       # don't run the build or unit tests on non-functional changes...
       when: "change_in('/', {exclude: ['/.deployed-versions/', '.github/'], default_branch: 'main'})"
@@ -53,6 +54,34 @@ blocks:
           commands:
             - make build
             - make test
+
+  # runs next to the build; a failure turns the pipeline red, but Semaphore's status isn't a required check
+  - name: "E2E Smoke Tests"
+    dependencies: []
+    run:
+      when: "change_in('/', {exclude: ['/.deployed-versions/', '.github/'], default_branch: 'main'})"
+    task:
+      env_vars:
+        # only the main build writes caches; this job would store a differently populated Gradle cache under the same key
+        - name: SKIP_CACHE_STORE
+          value: "true"
+      prologue:
+        commands:
+          # the IDE under test needs no telemetry keys, so keep its test runs out of Sentry and Segment
+          - unset SENTRY_DSN SEGMENT_WRITE_KEY SENTRY_AUTH_TOKEN
+          - make ci-e2e-install-deps
+      epilogue:
+        always:
+          commands:
+            - make ci-e2e-publish
+            - make ci-e2e-artifacts
+      jobs:
+        - name: "E2E Smoke Tests"
+          # a cold run builds the plugin, then downloads (1.7 GB) and unpacks the IDE
+          execution_time_limit:
+            minutes: 45
+          commands:
+            - make test-ui
 
 after_pipeline:
   task:
