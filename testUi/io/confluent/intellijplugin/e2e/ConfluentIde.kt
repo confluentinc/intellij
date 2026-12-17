@@ -1,0 +1,115 @@
+package io.confluent.intellijplugin.e2e
+
+import com.intellij.driver.client.Driver
+import com.intellij.driver.sdk.getEnabledPluginsIds
+import com.intellij.driver.sdk.getPlugin
+import com.intellij.driver.sdk.isPluginLoaded
+import com.intellij.driver.sdk.waitForIndicators
+import com.intellij.ide.starter.driver.engine.BackgroundRun
+import com.intellij.ide.starter.driver.engine.runIdeWithDriver
+import com.intellij.ide.starter.ide.IdeProductProvider
+import com.intellij.ide.starter.models.TestCase
+import com.intellij.ide.starter.project.ReusableLocalProjectInfo
+import com.intellij.ide.starter.runner.Starter
+import com.intellij.openapi.diagnostic.LogLevel
+import com.intellij.tools.ide.util.common.logError
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.jupiter.api.TestInfo
+import java.nio.file.Path
+import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.deleteRecursively
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.toPath
+import kotlin.time.Duration.Companion.minutes
+
+/** Launches IntelliJ IDEA with the plugin zip under test and drives it. */
+object ConfluentIde {
+    const val PLUGIN_ID = "com.intellij.bigdatatools.kafka"
+    private const val ULTIMATE_MODULE = "com.intellij.modules.ultimate"
+    private const val IDE_HEAP_MB = 1536
+
+    init {
+        E2eCiServer.install()
+    }
+
+    /**
+     * Runs [block] against a fresh IDE in free mode with the plugin installed, after checking the plugin
+     * loaded from the zip. Saves the IDE logs under [E2eConfig.reportsDir], plus an `end-state.png` screenshot
+     * when [block] passes (Starter saves its own on failure), and fails the test if the IDE reported an error
+     * from plugin code.
+     */
+    @OptIn(ExperimentalPathApi::class)
+    fun run(testInfo: TestInfo, block: Driver.() -> Unit) {
+        E2eConfig.desktopRunProblem()?.let { error(it) }
+        val testName = "${testInfo.testClass.get().simpleName}.${testInfo.testMethod.get().name}"
+        val reportsDir = E2eConfig.reportsDir(testName).also { it.deleteRecursively() }
+        val collector = ArtifactCollector(reportsDir)
+        val zip = PluginZip.resolve()
+        val expectedVersion = PluginZip.version(zip)
+
+        val context = Starter.newContext(
+            testName,
+            TestCase(IdeProductProvider.IU, ReusableLocalProjectInfo(fixtureProject())).withVersion(E2eConfig.ideVersion),
+        ).applyVMOptionsPatch {
+            configureLoggers(LogLevel.DEBUG, "io.confluent.intellijplugin")
+            // the smoke test uses under 1 GB; Starter's 2 GB default lets the heap outgrow a 4 GB Docker VM
+            withXmx(IDE_HEAP_MB)
+        }
+        context.pluginConfigurator.installPluginFromPath(zip)
+        ConfigSeed.write(context.paths.configDir)
+
+        E2eCiServer.start(collector)
+        val outcome = runCatching {
+            val ide = context.runIdeWithDriver(runTimeout = E2eConfig.timeout(15.minutes))
+            try {
+                ide.useDriverAndCloseIde(closeIdeTimeout = E2eConfig.timeout(1.minutes)) {
+                    waitForIndicators(E2eConfig.timeout(5.minutes))
+                    checkPluginUnderTest(expectedVersion)
+                    block()
+                    saveEndState(collector)
+                }
+            } finally {
+                awaitErrorReports(ide)
+            }
+        }
+        // the IDE reports its errors to the CIServer only after it exits
+        combineFailures(outcome.exceptionOrNull(), E2eCiServer.finish())?.let { throw it }
+    }
+
+    // a forced kill after a hung exit skips Starter's own wait for the IDE's error reports and logs
+    private fun awaitErrorReports(ide: BackgroundRun) {
+        runBlocking { withTimeoutOrNull(E2eConfig.timeout(2.minutes)) { ide.startResult.join() } }
+            ?: logError("[e2e] the IDE's error reports and logs did not arrive; plugin errors may be missing")
+    }
+
+    // an artifact problem must not fail a test that passed
+    private fun Driver.saveEndState(collector: ArtifactCollector) {
+        val problem = runCatching { takeScreenshot("end-state") }.fold(
+            onSuccess = { path ->
+                if (path == null) "no end-state screenshot" else collector.publish(Path.of(path), "end-state.png")
+            },
+            onFailure = { "end-state screenshot failed: $it" },
+        )
+        problem?.let { logError("[e2e] $it") }
+    }
+
+    private fun Driver.checkPluginUnderTest(expectedVersion: String) {
+        check(isPluginLoaded(PLUGIN_ID)) { "plugin $PLUGIN_ID is not loaded" }
+        val plugin = checkNotNull(getPlugin(PLUGIN_ID)) { "plugin $PLUGIN_ID is loaded but the IDE did not return it" }
+        check(!plugin.isBundled()) { "the IDE loaded its bundled $PLUGIN_ID instead of the zip under test" }
+        check(plugin.getVersion() == expectedVersion) {
+            "loaded $PLUGIN_ID ${plugin.getVersion()}, but the zip under test is $expectedVersion"
+        }
+        // a trial re-enables Ultimate and reloads the plugin mid-test; ConfigSeed should have prevented it
+        check(ULTIMATE_MODULE !in getEnabledPluginsIds()) { "the IDE is not in free mode: $ULTIMATE_MODULE is enabled" }
+    }
+
+    /** The project the IDE opens; Starter copies it to a fresh dir for each run. */
+    private fun fixtureProject(): Path {
+        val fixture = checkNotNull(javaClass.getResource("/projects/empty")) { "fixture project missing" }.toURI().toPath()
+        // Starter opens the Welcome screen instead of failing when the project dir is empty
+        check(fixture.listDirectoryEntries().isNotEmpty()) { "fixture project $fixture is empty" }
+        return fixture
+    }
+}

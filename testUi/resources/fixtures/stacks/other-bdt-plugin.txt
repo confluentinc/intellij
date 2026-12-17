@@ -1,0 +1,4 @@
+com.intellij.diagnostic.PluginException: Cannot load settings for io.confluent.intellijplugin connections [Plugin: com.intellij.bigdatatools.core]
+	at com.intellij.serviceContainer.ComponentManagerImpl.createError(ComponentManagerImpl.kt:1134)
+	at com.intellij.bigdatatools.core.settings.BdtSettings.load(BdtSettings.kt:77)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)
