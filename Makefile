@@ -158,8 +158,12 @@ E2E_TAG_ARGS = $(if $(E2E_TAGS),-Pe2eTags='$(E2E_TAGS)')
 # Pass Gradle arguments with TEST_UI_ARGS, e.g. make test-ui TEST_UI_ARGS='--tests "*SmokeTest"'
 .PHONY: test-ui
 ifeq ($(CI),true)
+# CI compiles in a Gradle run of its own, with no daemons, so the compiler's memory is freed before the IDE
+# starts (the 8 GB agent ran out of memory otherwise)
+TEST_UI_GRADLE = $(GRADLE) --no-daemon -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.console=plain $(PR_GRADLE_ARGS)
 test-ui: setup-sdk
-	$(GRADLE) testUi -Dorg.gradle.console=plain $(PR_GRADLE_ARGS) $(E2E_TAG_ARGS) $(TEST_UI_ARGS)
+	$(TEST_UI_GRADLE) buildPlugin testUiClasses
+	$(TEST_UI_GRADLE) testUi $(E2E_TAG_ARGS) $(TEST_UI_ARGS)
 else
 test-ui:
 	testUi/docker/run.sh $(E2E_TAG_ARGS) $(TEST_UI_ARGS)
