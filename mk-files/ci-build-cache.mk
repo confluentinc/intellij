@@ -84,7 +84,8 @@ ci-sem-cache-restore-sdkman:
 # Override the store-test-results-to-semaphore target to handle Gradle test results
 .PHONY: store-test-results-to-semaphore
 store-test-results-to-semaphore:
-	@test_files=$$(find $(CURDIR)/build/test-results/test -name "*TEST*.xml" 2>/dev/null || true); \
+	@test_files=$$({ find $(CURDIR)/build/test-results/test -name "*TEST*.xml"; \
+		find $(CURDIR)/build/test-results/testUi -name "TEST-$(E2E_HARNESS_PACKAGE).*.xml"; } 2>/dev/null || true); \
 	if [ -n "$$test_files" ]; then \
 		echo "Publishing test results..."; \
 		test-results publish $$test_files --force; \

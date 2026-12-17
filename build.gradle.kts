@@ -291,6 +291,10 @@ tasks {
         maxParallelForks = 1
         maxHeapSize = "512m"
         configure<JacocoTaskExtension> { isEnabled = false }
+        // CI runs the harness's own tests with the unit tests, so its E2E job leaves them out
+        if (providers.gradleProperty("skipE2eHarnessTests").orNull == "true") {
+            filter.excludeTestsMatching("io.confluent.intellijplugin.e2e.harness.*")
+        }
         // test a prebuilt zip instead of building one
         System.getenv("E2E_PLUGIN_ZIP")?.takeIf { it.isNotBlank() }?.let { archiveFile.set(file(it)) }
     }

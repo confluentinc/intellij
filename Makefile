@@ -135,7 +135,7 @@ setup-sdk:
 
 .PHONY: build
 build: setup-sdk
-	$(GRADLE) build -Dorg.gradle.console=plain $(PR_GRADLE_ARGS)
+	$(GRADLE) build testUi --tests "$(E2E_HARNESS_PACKAGE).*" -Dorg.gradle.console=plain $(PR_GRADLE_ARGS)
 
 # prepare the IntelliJ plugin sandbox with all dependencies (without running tests), which is
 # required for the `collect-notices-binary` target to gather all NOTICE files from dependency JARs
@@ -160,7 +160,7 @@ ifeq ($(CI),true)
 TEST_UI_GRADLE = $(GRADLE) --no-daemon -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.console=plain $(PR_GRADLE_ARGS)
 test-ui: setup-sdk
 	$(TEST_UI_GRADLE) buildPlugin testUiClasses
-	$(TEST_UI_GRADLE) testUi $(TEST_UI_ARGS)
+	$(TEST_UI_GRADLE) testUi -PskipE2eHarnessTests=true $(TEST_UI_ARGS)
 else
 test-ui:
 	testUi/docker/run.sh $(TEST_UI_ARGS)
