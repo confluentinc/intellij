@@ -11,6 +11,7 @@ renovatebot:
   enable: true
 semaphore:
   enable: true
+  status_level: block
   pipeline_enable: false
   tasks:
     - name: release-version
