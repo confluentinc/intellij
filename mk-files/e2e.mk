@@ -29,3 +29,9 @@ ci-e2e-artifacts:
 	else \
 		echo "No UI test reports in $(E2E_REPORTS_DIR), skipping artifacts"; \
 	fi
+
+# an IDE or Gradle daemon killed for memory leaves no trace in the job log, only in the kernel log
+.PHONY: ci-e2e-diagnostics
+ci-e2e-diagnostics:
+	@free -m
+	@sudo dmesg -T 2>/dev/null | grep -iE 'out of memory|killed process' | tail -n 5 || true
