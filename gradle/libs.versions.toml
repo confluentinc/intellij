@@ -16,6 +16,8 @@ junit-platform-launcher = "1.13.4"
 junit4 = "4.13.2"
 mockito-kotlin = "6.3.0"
 wiremock = "3.13.2"
+# match the version IDE Starter brings in at runtime
+kodein-di = "7.26.1"
 
 [libraries]
 moshi-kotlin = { module = "com.squareup.moshi:moshi-kotlin", version.ref = "moshi" }
@@ -50,3 +52,4 @@ junit4 = { module = "junit:junit", version.ref = "junit4" }
 
 mockito-kotlin = { module = "org.mockito.kotlin:mockito-kotlin", version.ref = "mockito-kotlin" }
 wiremock = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock" }
+kodein-di = { module = "org.kodein.di:kodein-di-jvm", version.ref = "kodein-di" }

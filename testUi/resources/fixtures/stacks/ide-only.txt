@@ -1,0 +1,8 @@
+java.lang.Throwable: Cannot find service com.intellij.ide.MigrationToSingleProductResourceProvider
+	at com.intellij.openapi.diagnostic.Logger.error(Logger.java:375)
+	at com.intellij.ide.TrialStateUtils.isMigratedFromCommunity(TrialStateUtils.kt:58)
+	at com.intellij.ide.plugins.PluginManagerCore.loadPlugins(PluginManagerCore.kt:221)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)
+Caused by: java.lang.ClassNotFoundException: com.intellij.ide.MigrationToSingleProductResourceProvider
+	at java.base/jdk.internal.loader.BuiltinClassLoader.loadClass(BuiltinClassLoader.java:641)
+	... 4 more

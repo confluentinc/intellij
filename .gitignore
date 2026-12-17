@@ -55,3 +55,7 @@ build/
 .kotlin/
 
 .vscode/
+
+# Starter downloads IDEs and writes per-test dirs here
+/out/
+/allure-results/

@@ -1,0 +1,7 @@
+com.intellij.diagnostic.PluginException: Cannot create class io.confluent.intellijplugin.toolwindow.MissingFactory [Plugin: com.intellij.bigdatatools.kafka]
+	at com.intellij.serviceContainer.ComponentManagerImpl.instantiateClass(ComponentManagerImpl.kt:1012)
+	at com.intellij.openapi.extensions.impl.XmlExtensionAdapter.createInstance(XmlExtensionAdapter.kt:64)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)
+Caused by: java.lang.ClassNotFoundException: io.confluent.intellijplugin.toolwindow.MissingFactory PluginClassLoader(plugin=PluginDescriptor(name=Confluent, id=com.intellij.bigdatatools.kafka))
+	at com.intellij.ide.plugins.cl.PluginClassLoader.loadClass(PluginClassLoader.kt:376)
+	... 3 more
