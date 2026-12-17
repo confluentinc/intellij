@@ -1,0 +1,9 @@
+com.intellij.diagnostic.PluginException: Cannot create extension
+	at com.intellij.serviceContainer.ComponentManagerImpl.createError(ComponentManagerImpl.kt:1134)
+	at com.intellij.openapi.extensions.impl.XmlExtensionAdapter.createInstance(XmlExtensionAdapter.kt:64)
+	at com.intellij.openapi.wm.impl.ToolWindowManagerImpl.registerToolWindow(ToolWindowManagerImpl.kt:812)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)
+Caused by: java.lang.IllegalStateException: connection settings not loaded
+	at io.confluent.intellijplugin.toolwindow.KafkaToolWindowFactory.createToolWindowContent(KafkaToolWindowFactory.kt:42)
+	at com.intellij.openapi.wm.impl.ToolWindowImpl.createContentIfNeeded(ToolWindowImpl.kt:501)
+	... 3 more

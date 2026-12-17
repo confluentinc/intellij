@@ -1,0 +1,5 @@
+<idea-plugin>
+    <id>com.intellij.bigdatatools.kafka</id>
+    <name>Confluent</name>
+    <version>9.8.7</version>
+</idea-plugin>

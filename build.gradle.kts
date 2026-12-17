@@ -1,7 +1,11 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.process.ExecOperations
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+import org.jetbrains.intellij.platform.gradle.tasks.TestIdeUiTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 import javax.inject.Inject
 
 rootProject.extensions.add("gradle.version", "9.9.4")
@@ -157,6 +161,12 @@ dependencies {
     // JUnit 4 runtime required due to IJPL-159134: JUnit5 Test Framework refers to JUnit4 classes
     // See: https://youtrack.jetbrains.com/issue/IJPL-159134
     testRuntimeOnly(libs.junit4)
+
+    testUiImplementation(libs.junit.jupiter.api)
+    testUiRuntimeOnly(libs.junit.jupiter.engine)
+    testUiRuntimeOnly(libs.junit.platform.launcher)
+    // IDE Starter's dependency injection, used to install a custom CIServer
+    testUiImplementation(libs.kodein.di)
 }
 
 configurations.all { exclude(group = "org.slf4j", module = "slf4j-api") }
@@ -187,6 +197,12 @@ sourceSets {
         kotlin.srcDirs(listOf("test"))
         resources.srcDirs(listOf("test/resources"))
     }
+    // must stay outside src/, which is the main source root
+    named("testUi") {
+        java.setSrcDirs(listOf("testUi"))
+        kotlin.setSrcDirs(listOf("testUi"))
+        resources.setSrcDirs(listOf("testUi/resources"))
+    }
 }
 
 tasks.named("compileKotlin") {
@@ -216,7 +232,7 @@ kotlin {
     }
 }
 
-tasks.withType<Test> {
+tasks.test {
     finalizedBy(tasks.jacocoTestReport, tasks.jacocoTestCoverageVerification)
 }
 
@@ -258,6 +274,23 @@ tasks {
         argumentProviders += CommandLineArgumentProvider {
             listOf(System.getenv("IDEA_PROJECT_PATH") ?: "$projectDir")
         }
+    }
+
+    named<TestIdeUiTask>("testUi") {
+        val idePin = Properties().apply { file("testUi/ide.properties").reader().use { load(it) } }
+        val ideVersion = idePin.getProperty("version")?.takeIf { it.isNotBlank() }
+        systemProperty("e2e.ide.version", checkNotNull(ideVersion) { "testUi/ide.properties has no version" })
+        // show why a test failed, its suppressed plugin errors, and the harness's [e2e] warnings
+        testLogging {
+            events(TestLogEvent.FAILED, TestLogEvent.SKIPPED, TestLogEvent.STANDARD_ERROR)
+            exceptionFormat = TestExceptionFormat.FULL
+        }
+        // each test launches a full IDE; this JVM only drives it, so keep its heap small to leave room for it
+        maxParallelForks = 1
+        maxHeapSize = "512m"
+        configure<JacocoTaskExtension> { isEnabled = false }
+        // test a prebuilt zip instead of building one
+        System.getenv("E2E_PLUGIN_ZIP")?.takeIf { it.isNotBlank() }?.let { archiveFile.set(file(it)) }
     }
 
     patchPluginXml {
