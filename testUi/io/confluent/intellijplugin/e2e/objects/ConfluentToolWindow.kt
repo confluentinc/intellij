@@ -29,7 +29,7 @@ class ConfluentToolWindow(private val driver: Driver) {
     private companion object {
         const val STRIPE_NAME = "Confluent"
         const val SIGN_IN_TITLE = "Connect to Confluent Cloud"
-        const val SIGN_IN_BUTTON = "Sign in"
+        const val SIGN_IN_BUTTON = "Sign in (temporary break)"
         const val TOOL_WINDOW_DECORATOR = "com.intellij.toolWindow.InternalDecoratorImpl"
     }
 }
