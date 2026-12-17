@@ -13,12 +13,21 @@ ci-e2e-install-deps:
 
 .PHONY: ci-e2e-publish
 ci-e2e-publish:
-	@files=$$(find $(E2E_RESULTS_DIR) -name "TEST-*.xml" 2>/dev/null); \
-	if [ -n "$$files" ]; then \
-		test-results publish $$files --name "IntelliJ $(E2E_IDE_VERSION) E2E (linux x64)" --force; \
-	else \
-		echo "No UI test results in $(E2E_RESULTS_DIR), skipping publish"; \
-	fi
+	@$(call publish-e2e-results,IntelliJ $(E2E_IDE_VERSION) E2E (linux x64),! -name '$(E2E_HARNESS_RESULTS)')
+	@$(call publish-e2e-results,E2E harness tests,-name '$(E2E_HARNESS_RESULTS)')
+
+# the harness's own unit tests get a report of their own, so the E2E report lists only UI scenarios
+E2E_HARNESS_RESULTS := TEST-io.confluent.intellijplugin.e2e.harness.*.xml
+
+# $(1): report name, $(2): extra find filter
+define publish-e2e-results
+files=$$(find $(E2E_RESULTS_DIR) -name 'TEST-*.xml' $(2) 2>/dev/null); \
+if [ -n "$$files" ]; then \
+	test-results publish $$files --name "$(1)" --force; \
+else \
+	echo "No \"$(1)\" results in $(E2E_RESULTS_DIR), skipping publish"; \
+fi
+endef
 
 .PHONY: ci-e2e-artifacts
 ci-e2e-artifacts:
