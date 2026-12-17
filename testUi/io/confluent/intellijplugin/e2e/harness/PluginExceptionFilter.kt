@@ -1,4 +1,4 @@
-package io.confluent.intellijplugin.e2e
+package io.confluent.intellijplugin.e2e.harness
 
 object PluginExceptionFilter {
     private val pluginFrame = Regex("""^\s*at io\.confluent\.intellijplugin\.""", RegexOption.MULTILINE)

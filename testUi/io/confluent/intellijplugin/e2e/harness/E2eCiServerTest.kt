@@ -1,4 +1,4 @@
-package io.confluent.intellijplugin.e2e
+package io.confluent.intellijplugin.e2e.harness
 
 import com.intellij.ide.starter.ci.CIServer
 import org.junit.jupiter.api.AfterEach

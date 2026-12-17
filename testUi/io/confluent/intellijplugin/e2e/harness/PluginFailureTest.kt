@@ -1,4 +1,4 @@
-package io.confluent.intellijplugin.e2e
+package io.confluent.intellijplugin.e2e.harness
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame

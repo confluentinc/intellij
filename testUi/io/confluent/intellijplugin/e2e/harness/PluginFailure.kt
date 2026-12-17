@@ -1,4 +1,4 @@
-package io.confluent.intellijplugin.e2e
+package io.confluent.intellijplugin.e2e.harness
 
 import org.opentest4j.TestAbortedException
 

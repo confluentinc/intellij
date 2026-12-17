@@ -1,4 +1,4 @@
-package io.confluent.intellijplugin.e2e
+package io.confluent.intellijplugin.e2e.harness
 
 import java.nio.file.Path
 import kotlin.io.path.createDirectories

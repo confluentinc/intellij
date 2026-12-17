@@ -3,6 +3,8 @@ package io.confluent.intellijplugin.e2e
 import com.intellij.driver.sdk.ui.notPresent
 import com.intellij.driver.sdk.ui.present
 import com.intellij.driver.sdk.ui.shouldBe
+import io.confluent.intellijplugin.e2e.harness.ConfluentIde
+import io.confluent.intellijplugin.e2e.harness.E2eConfig
 import io.confluent.intellijplugin.e2e.objects.ConfluentToolWindow
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInfo

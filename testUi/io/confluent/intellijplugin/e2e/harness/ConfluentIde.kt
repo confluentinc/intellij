@@ -1,4 +1,4 @@
-package io.confluent.intellijplugin.e2e
+package io.confluent.intellijplugin.e2e.harness
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.sdk.getEnabledPluginsIds
