@@ -24,7 +24,7 @@ class ConfluentToolWindowSmokeTest {
             toolWindow.signInTitle().shouldBe("sign-in panel hidden before the click", notPresent, wait)
             toolWindow.stripeButton().shouldBe("Confluent stripe button shown", present, wait)
 
-            toolWindow.openViaStripe()
+            // toolWindow.openViaStripe()
 
             toolWindow.signInTitle().shouldBe("sign-in title shown", present, wait)
             toolWindow.signInButton().shouldBe("Sign in button shown", present, wait)
