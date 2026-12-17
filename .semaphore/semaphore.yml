@@ -75,6 +75,7 @@ blocks:
           commands:
             - make ci-e2e-publish
             - make ci-e2e-artifacts
+            - make ci-e2e-diagnostics
       jobs:
         - name: "E2E Smoke Tests"
           # a cold run builds the plugin, then downloads (1.7 GB) and unpacks the IDE
