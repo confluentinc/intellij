@@ -14,7 +14,7 @@ plugins {
     id("java")
     id("org.jetbrains.kotlin.jvm")
     kotlin("plugin.serialization") version "2.2.21"
-    id("org.jetbrains.intellij.platform") version "2.9.0"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
     id("io.sentry.jvm.gradle") version "5.12.1"
     id("org.openapi.generator") version "7.19.0"
     id("jacoco")
@@ -91,8 +91,14 @@ repositories {
 }
 
 intellijPlatform {
+    // plugin 2.12+ moved the sandbox to .intellijPlatform/, but collect-notices-binary.sh reads it here
+    sandboxContainer = layout.buildDirectory.dir("idea-sandbox")
     pluginConfiguration {
         name = "Confluent"
+        // plugin 2.14+ defaults sinceBuild to the bare major version, which would widen plugin.xml's range
+        ideaVersion {
+            sinceBuild = "261.22158"
+        }
     }
 }
 
@@ -157,6 +163,11 @@ configurations.all { exclude(group = "org.slf4j", module = "slf4j-api") }
 // The IDE provides kotlin-stdlib; a bundled copy newer than the oldest supported IDE's breaks
 // classes split across both loaders (e.g. kotlin.time.Duration on 2025.3) (#637)
 configurations.runtimeClasspath { exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib") }
+// Glue serde's Kotlin 1.9 scripting jar shadows the bundled Kotlin plugin's copy, which plugin 2.20+ always
+// loads in tests; the shipped plugin is unaffected because it loads that jar in its own classloader
+configurations.testRuntimeClasspath {
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-scripting-compiler-impl-embeddable")
+}
 
 sourceSets {
     main {
