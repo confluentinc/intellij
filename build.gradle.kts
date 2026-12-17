@@ -97,6 +97,8 @@ repositories {
 intellijPlatform {
     // plugin 2.12+ moved the sandbox to .intellijPlatform/, but collect-notices-binary.sh reads it here
     sandboxContainer = layout.buildDirectory.dir("idea-sandbox")
+    // building the settings search index launches a headless IDE; CI skips it on PRs, where nothing reads it
+    buildSearchableOptions = providers.gradleProperty("skipSearchableOptions").map { it != "true" }.orElse(true)
     pluginConfiguration {
         name = "Confluent"
         // plugin 2.14+ defaults sinceBuild to the bare major version, which would widen plugin.xml's range
