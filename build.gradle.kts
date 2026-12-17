@@ -292,6 +292,10 @@ tasks {
         maxParallelForks = 1
         maxHeapSize = "512m"
         configure<JacocoTaskExtension> { isEnabled = false }
+        // CI runs the harness's own tests with the unit tests, so its E2E job leaves them out
+        if (providers.gradleProperty("skipE2eHarnessTests").orNull == "true") {
+            filter.excludeTestsMatching("io.confluent.intellijplugin.e2e.harness.*")
+        }
         // a JUnit tag expression, e.g. -Pe2eTags=smoke; see "Tagging UI tests" in CONTRIBUTING.md
         providers.gradleProperty("e2eTags").orNull?.takeIf { it.isNotBlank() }?.let { tags ->
             useJUnitPlatform { includeTags(tags) }
