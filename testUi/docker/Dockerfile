@@ -1,12 +1,11 @@
-# Linux + Xvfb environment for `make test-ui`: JDK, X server, fonts, the IDE's native GUI libraries,
-# and x11vnc/ffmpeg for the opt-in live view and recording
+# Linux + Xvfb environment for `make test-ui`: JDK, the IDE's packages from apt-packages.txt, and
+# x11vnc/ffmpeg for the opt-in live view and recording
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
+COPY apt-packages.txt /tmp/apt-packages.txt
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      openjdk-21-jdk-headless git ca-certificates curl unzip procps \
-      xvfb xauth fontconfig fonts-dejavu-core x11vnc ffmpeg x11-utils \
-      libxext6 libxrender1 libxtst6 libxi6 libxrandr2 libxcomposite1 libxdamage1 libxkbcommon0 \
-      libfreetype6 libnss3 libgbm1 libdrm2 libasound2t64 libatk-bridge2.0-0t64 libcups2t64 libgtk-3-0t64 \
+      openjdk-21-jdk-headless git ca-certificates curl unzip procps x11vnc ffmpeg x11-utils \
+      $(grep -v '^#' /tmp/apt-packages.txt) \
     && rm -rf /var/lib/apt/lists/*
 COPY entrypoint.sh /usr/local/bin/e2e-entrypoint
 ARG UID=501
