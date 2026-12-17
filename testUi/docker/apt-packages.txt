@@ -1,0 +1,22 @@
+# Linux packages the IDE under test needs on a bare Ubuntu 24.04: X server, fonts, and its native GUI libraries.
+# Shared by the Docker image (local runs) and the Semaphore job (CI runs).
+xvfb
+xauth
+fontconfig
+fonts-dejavu-core
+libxext6
+libxrender1
+libxtst6
+libxi6
+libxrandr2
+libxcomposite1
+libxdamage1
+libxkbcommon0
+libfreetype6
+libnss3
+libgbm1
+libdrm2
+libasound2t64
+libatk-bridge2.0-0t64
+libcups2t64
+libgtk-3-0t64
