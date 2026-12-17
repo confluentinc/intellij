@@ -12,8 +12,14 @@ sdkman_checksum := $(shell checksum .sdkmanrc)
 # Timestamp and the checksum of properties files in the cache key to prevent collisions and allow for fuzzy matching on restore.
 # Only write to the cache from main builds because of security reasons.
 .PHONY: ci-sem-cache-store
+ifeq ($(SKIP_CACHE_STORE),true)
+# for jobs whose caches would differ from the main build's, like the UI smoke tests
+ci-sem-cache-store:
+	@echo "SKIP_CACHE_STORE=true, not storing semaphore caches"
+else
 ci-sem-cache-store: ci-sem-cache-store-gradle ci-sem-cache-store-sdkman
 	cache list --sort-by SIZE
+endif
 
 .PHONY: ci-sem-cache-restore
 ci-sem-cache-restore: ci-sem-cache-restore-gradle ci-sem-cache-restore-sdkman
@@ -78,7 +84,8 @@ ci-sem-cache-restore-sdkman:
 # Override the store-test-results-to-semaphore target to handle Gradle test results
 .PHONY: store-test-results-to-semaphore
 store-test-results-to-semaphore:
-	@test_files=$$(find $(CURDIR)/build/test-results/test -name "*TEST*.xml" 2>/dev/null || true); \
+	@test_files=$$({ find $(CURDIR)/build/test-results/test -name "*TEST*.xml"; \
+		find $(CURDIR)/build/test-results/testUi -name "TEST-$(E2E_HARNESS_PACKAGE).*.xml"; } 2>/dev/null || true); \
 	if [ -n "$$test_files" ]; then \
 		echo "Publishing test results..."; \
 		test-results publish $$test_files --force; \
