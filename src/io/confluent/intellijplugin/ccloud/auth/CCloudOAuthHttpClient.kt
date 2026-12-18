@@ -1,11 +1,11 @@
 package io.confluent.intellijplugin.ccloud.auth
 
 import com.intellij.util.io.HttpRequests
+import io.confluent.intellijplugin.ccloud.client.CCloudHttpRequests
+import io.confluent.intellijplugin.ccloud.client.CCloudRetryPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import io.confluent.intellijplugin.ccloud.client.CCloudRetryPolicy
-import io.confluent.intellijplugin.ccloud.client.CCloudHttpRequests
 import java.net.HttpURLConnection
 import java.net.URLEncoder
 

@@ -471,6 +471,7 @@ class ScaffoldHttpClientTest {
                     WireMock.urlEqualTo("/scaffold/v1/template-collections/intellij/templates/test-template/apply")
                 ).withRequestBody(WireMock.matchingJsonPath("$.options.name", WireMock.equalTo("my-project")))
                     .withRequestBody(WireMock.matchingJsonPath("$.options.lang", WireMock.equalTo("Java")))
+                    .withHeader("User-Agent", WireMock.equalTo(CCloudHttpRequests.userAgent()))
             )
         }
 

@@ -1,12 +1,12 @@
 package io.confluent.intellijplugin.ccloud.auth
 
 import com.github.tomakehurst.wiremock.client.WireMock
-import io.confluent.intellijplugin.ccloud.client.CCloudHttpRequests
 import com.intellij.testFramework.junit5.TestApplication
+import com.intellij.util.io.HttpRequests
+import io.confluent.intellijplugin.ccloud.client.CCloudHttpRequests
+import io.confluent.intellijplugin.testutil.wireMockExtension
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.*
-import com.intellij.util.io.HttpRequests
-import io.confluent.intellijplugin.testutil.wireMockExtension
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
