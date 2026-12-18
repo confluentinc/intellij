@@ -4,8 +4,10 @@ import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.Playwright
 import com.microsoft.playwright.PlaywrightException
+import com.microsoft.playwright.impl.driver.Driver
 import com.microsoft.playwright.options.WaitForSelectorState
 import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -19,6 +21,7 @@ object CCloudLogin {
     private val PAGE_TIMEOUT = 60.seconds
     // the callback page appears only after the IDE's token exchange, which can take minutes
     private val CALLBACK_TIMEOUT = 4.minutes
+    private val INSTALL_TIMEOUT = 10.minutes
     private const val SCREENSHOT = "login-failure.png"
     private const val COMPLETE = "Authentication Complete"
     private const val FAILED = "Authentication Failed"
@@ -26,9 +29,18 @@ object CCloudLogin {
     // DEBUG=pw:api would echo typed values to stderr
     fun playwrightOptions(): Playwright.CreateOptions = Playwright.CreateOptions().setEnv(mapOf("DEBUG" to ""))
 
-    /** Downloads Chromium if needed, so the download doesn't eat into an IDE's run time. */
+    /**
+     * Downloads Chromium's headless shell if needed, before an IDE starts so the download doesn't eat into its
+     * run time. The testUi task sets PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD, which stops `Playwright.create()` from
+     * installing every browser (about 1.3 GB instead of 0.3 GB).
+     */
     fun installBrowser() {
-        Playwright.create(playwrightOptions()).close()
+        val install = Driver.ensureDriverInstalled(emptyMap(), false).createProcessBuilder()
+            .apply { command() += listOf("install", "--only-shell", "chromium") }
+            .inheritIO()
+            .start()
+        check(install.waitFor(INSTALL_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS)) { "Chromium install timed out" }
+        check(install.exitValue() == 0) { "Chromium install failed with exit code ${install.exitValue()}" }
     }
 
     /** Signs [user] in at [authorizeUrl]; on failure saves a masked screenshot in [reportsDir]. */

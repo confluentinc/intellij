@@ -6,11 +6,15 @@ import io.confluent.intellijplugin.e2e.harness.CCloudLogin
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
 /** Runs Chromium, so it lives outside the harness package and only runs where the UI tests do. */
 class CCloudLoginTest {
+
+    @BeforeEach
+    fun installBrowser() = CCloudLogin.installBrowser()
 
     @Test
     fun `should not put a filled value in the error when a step fails`() {
