@@ -28,3 +28,20 @@ in the `/intellij-ui-tests` skill; this file is what every test must follow.
 - **Prove each new test can fail.** Break the product, not the test, on a throwaway branch you never push
   (no-op the handler, or change the `KafkaBundle.properties` string). Run it, and check it fails on the
   expected `shouldBe` message. A compile or locator error doesn't count.
+
+## Shared CCloud org
+
+The CCloud test user, its org, and the org's API rate limits are shared with other Confluent E2E suites.
+
+- **Pin resources by exact name, and assert a single match.** Names come from
+  `testUi/resources/e2e/ccloud.properties` (`CCloudResources`), never "the first environment" or a hardcoded ID.
+- **One sign-in per IDE launch, and no retries.** Don't wrap a sign-in or a CCloud call in a retry loop: the
+  plugin's `CCloudRestClient` already retries rate-limited requests, and a run that is still rate-limited fails.
+- **Credentials come from `E2eCredentials.ccloudUser()`**, read before `ConfluentIde.run`, and its password goes
+  in `ConfluentIde.run(testInfo, secrets = listOf(user.password))` so the artifact scan catches a leak. The
+  username may appear in artifacts; no other secret may.
+- **Drive the login page only through `CCloudLogin`, with each page action inside its `step`.** `step` turns a
+  Playwright error into one that names the step and holds no value, because Playwright's own messages quote
+  what was typed. Never rethrow or log a Playwright exception, and don't turn on Playwright tracing or video.
+- **Clean up what you create.** A test that creates CCloud resources names them with the `e2e-intellij-` prefix
+  and a random suffix, and deletes them in a `finally`.
