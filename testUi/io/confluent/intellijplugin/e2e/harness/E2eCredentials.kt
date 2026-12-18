@@ -1,0 +1,58 @@
+package io.confluent.intellijplugin.e2e.harness
+
+import org.junit.jupiter.api.Assumptions
+import java.nio.file.Path
+import kotlin.io.path.exists
+import kotlin.io.path.readText
+
+/** The CCloud test user. Not a data class, so its values never reach a log through `toString`. */
+class CCloudUser(val username: String, val password: String) {
+    override fun toString() = "CCloudUser(<redacted>)"
+}
+
+/** Every secret the CCloud tests read; the IDE under test must never see them. */
+val E2E_SECRET_NAMES: List<String> = listOf(
+    "E2E_USERNAME", "E2E_PASSWORD",
+    "E2E_KAFKA_API_KEY", "E2E_KAFKA_API_SECRET",
+    "E2E_SR_API_KEY", "E2E_SR_API_SECRET",
+)
+
+/** Parses `KEY=VALUE` lines; errors cite the line number only, since a bad line may hold a secret. */
+internal fun parseDotEnv(text: String): Map<String, String> =
+    text.lines().withIndex()
+        .filter { (_, line) -> line.isNotBlank() && !line.trimStart().startsWith("#") }
+        .associate { (index, line) ->
+            val separator = line.indexOf('=')
+            require(separator > 0) { "malformed .env line ${index + 1}" }
+            line.substring(0, separator).trim() to unquote(line.substring(separator + 1).trim())
+        }
+
+private fun unquote(value: String): String =
+    if (value.length >= 2 && value.first() == value.last() && value.first() in "'\"") {
+        value.substring(1, value.length - 1)
+    } else {
+        value
+    }
+
+object E2eCredentials {
+    /**
+     * Reads the CCloud user from the environment, then the repo-root `.env`. When either is missing, fails on
+     * CI (so a broken secrets fetch can't pass with no coverage) and skips the test elsewhere.
+     */
+    fun ccloudUser(env: Map<String, String> = System.getenv(), dotenv: Path = Path.of(".env")): CCloudUser {
+        val values = resolve(listOf("E2E_USERNAME", "E2E_PASSWORD"), env, dotenv)
+        return CCloudUser(values.getValue("E2E_USERNAME"), values.getValue("E2E_PASSWORD"))
+    }
+
+    private fun resolve(names: List<String>, env: Map<String, String>, dotenv: Path): Map<String, String> {
+        val fromFile by lazy { if (dotenv.exists()) parseDotEnv(dotenv.readText()) else emptyMap() }
+        val values = names.associateWith { name -> env[name]?.takeIf { it.isNotBlank() } ?: fromFile[name] }
+        val missing = values.filterValues { it.isNullOrBlank() }.keys
+        if (missing.isNotEmpty()) {
+            val names = missing.joinToString()
+            if (E2eConfig.isCi(env)) error("missing E2E credentials: $names; the CI secrets fetch should set them")
+            Assumptions.abort<Nothing>("E2E credentials not set ($names); see CONTRIBUTING.md, \"UI smoke tests\"")
+        }
+        return values.mapValues { (_, value) -> value!! }
+    }
+}

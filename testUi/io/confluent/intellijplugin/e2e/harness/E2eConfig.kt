@@ -34,5 +34,5 @@ object E2eConfig {
             .resolve(testName.replace(Regex("[^A-Za-z0-9._-]"), "_"))
 
     // some tools export CI=false
-    private fun isCi(env: Map<String, String>): Boolean = env["CI"]?.lowercase() in setOf("true", "1")
+    internal fun isCi(env: Map<String, String>): Boolean = env["CI"]?.lowercase() in setOf("true", "1")
 }
