@@ -169,6 +169,8 @@ dependencies {
     testUiRuntimeOnly(libs.junit.platform.launcher)
     // IDE Starter's dependency injection, used to install a custom CIServer
     testUiImplementation(libs.kodein.di)
+    // drives the CCloud sign-in page in headless Chromium
+    testUiImplementation(libs.playwright)
 }
 
 configurations.all { exclude(group = "org.slf4j", module = "slf4j-api") }
@@ -295,6 +297,8 @@ tasks {
         if (providers.gradleProperty("skipE2eHarnessTests").orNull == "true") {
             filter.excludeTestsMatching("io.confluent.intellijplugin.e2e.harness.*")
         }
+        // keep Playwright's Chromium download in build/, which persists across Docker runs and `clean` removes
+        environment("PLAYWRIGHT_BROWSERS_PATH", layout.buildDirectory.dir("playwright-browsers").get().asFile.path)
         // test a prebuilt zip instead of building one
         System.getenv("E2E_PLUGIN_ZIP")?.takeIf { it.isNotBlank() }?.let { archiveFile.set(file(it)) }
     }

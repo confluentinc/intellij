@@ -1,0 +1,89 @@
+package io.confluent.intellijplugin.e2e.harness
+
+import com.microsoft.playwright.Locator
+import com.microsoft.playwright.Page
+import com.microsoft.playwright.Playwright
+import com.microsoft.playwright.PlaywrightException
+import com.microsoft.playwright.options.WaitForSelectorState
+import java.nio.file.Path
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Completes the CCloud sign-in page in headless Chromium. Playwright's errors quote the values a step typed,
+ * so every step's failure is replaced by one that names only the step.
+ */
+object CCloudLogin {
+    // login.confluent.io's own pages; not scaled, since the agent's speed doesn't change theirs
+    private val PAGE_TIMEOUT = 60.seconds
+    // the callback page appears only after the IDE's token exchange, which can take minutes
+    private val CALLBACK_TIMEOUT = 4.minutes
+    private const val SCREENSHOT = "login-failure.png"
+    private const val COMPLETE = "Authentication Complete"
+    private const val FAILED = "Authentication Failed"
+
+    // DEBUG=pw:api would echo typed values to stderr
+    fun playwrightOptions(): Playwright.CreateOptions = Playwright.CreateOptions().setEnv(mapOf("DEBUG" to ""))
+
+    /** Downloads Chromium if needed, so the download doesn't eat into an IDE's run time. */
+    fun installBrowser() {
+        Playwright.create(playwrightOptions()).close()
+    }
+
+    /** Signs [user] in at [authorizeUrl]; on failure saves a masked screenshot in [reportsDir]. */
+    fun signIn(authorizeUrl: String, user: CCloudUser, reportsDir: Path) {
+        Playwright.create(playwrightOptions()).use { playwright ->
+            playwright.chromium().launch().use { browser ->
+                browser.newContext().use { context ->
+                    val page = context.newPage().apply { setDefaultTimeout(PAGE_TIMEOUT.millis) }
+                    try {
+                        completeSignIn(page, authorizeUrl, user)
+                    } catch (e: AssertionError) {
+                        saveScreenshot(page, reportsDir)?.let(e::addSuppressed)
+                        throw e
+                    }
+                }
+            }
+        }
+    }
+
+    private fun completeSignIn(page: Page, authorizeUrl: String, user: CCloudUser) {
+        step("open the sign-in page") { page.navigate(authorizeUrl) }
+        step("enter the email") { page.fill("[name=email]", user.username) }
+        step("submit the email") { page.click("[type=submit]") }
+        step("enter the password") { page.fill("[name=password]", user.password) }
+        step("submit the password") { page.click("[type=submit]") }
+        val heading = step("wait for the IDE's callback page") {
+            val outcome = page.locator("h1", Page.LocatorOptions().setHasText(COMPLETE))
+                .or(page.locator("h1", Page.LocatorOptions().setHasText(FAILED)))
+            outcome.waitFor(
+                Locator.WaitForOptions()
+                    .setState(WaitForSelectorState.VISIBLE)
+                    .setTimeout(E2eConfig.timeout(CALLBACK_TIMEOUT).millis),
+            )
+            outcome.first().textContent().orEmpty().trim()
+        }
+        if (heading != COMPLETE) throw AssertionError("the IDE's callback page says \"$heading\"; see $SCREENSHOT")
+    }
+
+    /** Runs [block], replacing a Playwright failure with one that carries no cause and no typed value. */
+    internal fun <T> step(name: String, block: () -> T): T =
+        try {
+            block()
+        } catch (_: PlaywrightException) {
+            throw AssertionError("CCloud login failed at step '$name'; see $SCREENSHOT")
+        }
+
+    // masks both inputs, since the email field may still hold the address; returns a value-free failure
+    private fun saveScreenshot(page: Page, reportsDir: Path): Throwable? = runCatching {
+        page.screenshot(
+            Page.ScreenshotOptions()
+                .setPath(reportsDir.resolve(SCREENSHOT))
+                .setFullPage(true)
+                .setMask(listOf(page.locator("[name=email]"), page.locator("[name=password]"))),
+        )
+    }.exceptionOrNull()?.let { AssertionError("could not save $SCREENSHOT: ${it.javaClass.simpleName}") }
+
+    private val Duration.millis: Double get() = inWholeMilliseconds.toDouble()
+}
