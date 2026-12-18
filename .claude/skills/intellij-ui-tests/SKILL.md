@@ -106,7 +106,8 @@ logs-*/
   anyway: another plugin's error can still explain a UI that never appeared.
 - On CI, the epilogue's `make ci-e2e-diagnostics` prints `free -m` and OOM lines from `dmesg`.
 
-**Harmless noise** (in every passing run, local and CI):
+**Harmless noise** (in every passing run, local and CI, on IDE 2026.3.1; re-check this list whenever
+`testUi/ide.properties` changes):
 
 - `SEVERE ... Cannot find service ...MigrationToSingleProductResourceProvider` (and its `errors/error-1/`)
 - Balloon "Cannot update plugin: Unable to identify where Confluent was installed from" (zip install)
@@ -117,8 +118,11 @@ frame (`PluginExceptionFilter`), `[e2e] IDE error reported after the test ended`
 
 ## Writing a test
 
-New tests go in `testUi/io/confluent/intellijplugin/e2e/<Feature>Test.kt`, locators in a page object under
-`e2e/objects/`. Compile with `./gradlew testUiClasses` before the Docker round trip.
+The conventions every test must follow (location, page objects, timeouts, `ConfluentIde.run`, proving it can
+fail) are in `.claude/rules/ui-tests.md`. It's scoped to the e2e test and page-object files, so it loads when
+Claude reads, writes, or edits one, but not before the first Write of a new file: read the rule before creating
+a test. This section is the reference behind it. Compile with `./gradlew testUiClasses` before the Docker round
+trip.
 
 **API version.** The test JVM gets Starter/Driver **261.x** (they follow the compile platform, 2026.1), while
 the IDE under test is 2026.3.1. JetBrains' docs show 262+ APIs that don't exist here (e.g. `IdeInfo.IdeaUltimate`;
@@ -134,17 +138,11 @@ The IDE-side classes these calls reach (`@Remote` targets) are in the IDE under
 `build/docker/out/ide-tests/cache/builds/IU-<build>/`. They're Java 25 bytecode, so `javap` needs JDK 25+
 (otherwise use `strings`).
 
-**Two JVMs.** `systemProperty(...)` in `build.gradle.kts` reaches only the test JVM. The IDE under test gets VM
-options from `applyVMOptionsPatch` in `ConfluentIde`, so without one it uses the plugin's defaults (prod CCloud
-hosts, callback port 26638).
+**Two JVMs.** Without an `applyVMOptionsPatch` entry the IDE under test uses the plugin's defaults (prod CCloud
+hosts, callback port 26638), whatever the test JVM's system properties say.
 
 **Confirmed at runtime against 2026.3.1:**
 
-- Wrap the test in `ConfluentIde.run(testInfo) { ... }`. It launches the IDE, checks the plugin loaded from the
-  zip in free mode, saves logs and `end-state.png`, and fails on plugin errors. Don't launch Starter directly.
-- Always pass the timeout: `component.shouldBe("message", present, E2eConfig.timeout(30.seconds))`. The default is
-  15 s and isn't scaled for CI. Assert the negative before the action (`notPresent`) so the test proves the
-  action caused the change.
 - Stripe buttons go by display name: `ideFrame { leftToolWindowToolbar.stripeButton("Confluent") }`.
 - Scope a locator to the tool window when the text also appears elsewhere:
   `componentWithChild(byType("com.intellij.toolWindow.InternalDecoratorImpl"), byVisibleText(...))`, then
@@ -153,15 +151,13 @@ hosts, callback port 26638).
   click, then poll `browser.getLatestUrl()`. No real browser opens. Query values arrive URL-encoded.
 - `takeScreenshot(name)` writes `screenshots/NNN_<name>/full_screen.png` and returns its path.
 
-**Unverified at runtime** (checked against the 261 jar only): `waitNotNull(message, timeout = ...) { ... }` and
-`waitFor` from `com.intellij.driver.sdk` for non-UI values (default timeout is an unscaled 5 s, so pass
-`E2eConfig.timeout(...)`); `driver.ui.dialog(title = ...)` for a modal dialog (search from `driver.ui`, not the
-frame); `DialogUiComponent.cancelButton`.
+**Unverified at runtime** (checked against the 261 jar only; move an item up to the list above once a run
+confirms it): `waitNotNull(message, timeout = ...) { ... }` and `waitFor` from `com.intellij.driver.sdk` for
+non-UI values; `driver.ui.dialog(title = ...)` for a modal dialog (search from `driver.ui`, not the frame);
+`DialogUiComponent.cancelButton`.
 
-**Prove the test can fail.** Break the product, not the test, on a throwaway branch you never push: no-op the
-click handler or change the string in `KafkaBundle.properties`. Run, and check it fails on the expected message.
-For a `shouldBe` failure expect a `driverError` screenshot; for a plain assertion, read `beforeIdeClosed`. A
-compile or locator error doesn't count. Delete the branch afterwards.
+**Proving the test can fail** (the rule requires it): for a `shouldBe` failure expect a `driverError`
+screenshot; for a plain assertion, read `beforeIdeClosed`. Delete the throwaway branch afterwards.
 
 ## Common mistakes
 
@@ -169,8 +165,6 @@ compile or locator error doesn't count. Delete the branch afterwards.
 | -------------------------------------------------- | ------------------------------------------------------------ |
 | `./gradlew testUi` on the host (or with `CI=true`) | `testUi/docker/run.sh` or `make test-ui`                     |
 | Copying an API from JetBrains' docs                | check the 261 jar with `javap`                               |
-| `shouldBe` or `waitNotNull` without a timeout      | `E2eConfig.timeout(...)`                                     |
 | Treating the Migration `SEVERE` as the cause       | it's in every run; look for `PluginFailure`                  |
 | Guessing the dialog title from the button text     | read `getDisplayName()` of the configurable the action opens |
 | Expecting `driverError` for every failure          | UI step failed: `driverError`; plugin error only: `end-state.png`; else `beforeIdeClosed` |
-| Setting an IDE option with `systemProperty`        | that's the test JVM; use `applyVMOptionsPatch`               |
