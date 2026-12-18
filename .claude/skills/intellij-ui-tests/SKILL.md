@@ -22,8 +22,9 @@ user's screen and clicks outside the IDE. `E2eConfig.desktopRunProblem` refuses 
 
 - Run UI tests only through `testUi/docker/run.sh` or `make test-ui` (a Linux container with its own Xvfb).
 - Never set `CI=true` locally: `make test-ui` then skips the container and the guard lets the IDE take the screen.
-- Safe on the host, no IDE: `./gradlew testUiClasses` (compile check) and the harness's own unit tests,
-  `./gradlew testUi --tests "io.confluent.intellijplugin.e2e.harness.*"` (name only that package).
+- Safe on the host, no visible IDE: `./gradlew testUiClasses` (compile check) and the harness's own unit tests,
+  `./gradlew testUi --tests "io.confluent.intellijplugin.e2e.harness.*" -PskipSearchableOptions=true` (name only
+  that package; the flag skips the headless IDE that `buildPlugin` would start for searchable options).
 
 ## Run
 
@@ -82,7 +83,7 @@ docker run --rm --privileged --user root --entrypoint sh intellij-e2e \
 and a timestamp):
 
 ```
-end-state.png                                  # pass only
+end-state.png                                  # the UI steps passed (a plugin error can still fail the test)
 logs-*/
   screenshots/NNN_driverError/full_screen.png  # failed Driver call only: the screen when the wait gave up
   screenshots/NNN_beforeIdeClosed/             # every run: the last screen, the fallback when there's no driverError
@@ -171,5 +172,5 @@ compile or locator error doesn't count. Delete the branch afterwards.
 | `shouldBe` or `waitNotNull` without a timeout      | `E2eConfig.timeout(...)`                                     |
 | Treating the Migration `SEVERE` as the cause       | it's in every run; look for `PluginFailure`                  |
 | Guessing the dialog title from the button text     | read `getDisplayName()` of the configurable the action opens |
-| Hunting for `end-state.png` in a failed run        | it's only written on pass; use `NNN_driverError`             |
+| Expecting `driverError` for every failure          | UI step failed: `driverError`; plugin error only: `end-state.png`; else `beforeIdeClosed` |
 | Setting an IDE option with `systemProperty`        | that's the test JVM; use `applyVMOptionsPatch`               |
