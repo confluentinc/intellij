@@ -1,5 +1,8 @@
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+import org.jetbrains.intellij.platform.gradle.models.ProductRelease
+import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 rootProject.extensions.add("gradle.version", "8.14.3")
@@ -91,6 +94,21 @@ repositories {
 intellijPlatform {
     pluginConfiguration {
         name = "Confluent"
+    }
+    pluginVerification {
+        failureLevel = listOf(FailureLevel.COMPATIBILITY_PROBLEMS, FailureLevel.MISSING_DEPENDENCIES)
+        // Our legacy com.intellij.* plugin ID trips these structure checks; they aren't compatibility problems.
+        freeArgs = listOf("-mute", "ForbiddenPluginIdPrefix,TemplateWordInPluginId")
+        ides {
+            // Oldest supported IDE (since-build comes from intellijIdea(...) above)
+            create(IntelliJPlatformType.IntellijIdea, "2026.1")
+            // Latest build of every release line since then, including EAP
+            select {
+                types = listOf(IntelliJPlatformType.IntellijIdea)
+                channels = listOf(ProductRelease.Channel.RELEASE, ProductRelease.Channel.EAP)
+                sinceBuild = "261"
+            }
+        }
     }
 }
 
