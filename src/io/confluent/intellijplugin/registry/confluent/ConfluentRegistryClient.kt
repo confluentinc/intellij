@@ -5,6 +5,7 @@ import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.NlsSafe
+import io.confluent.intellijplugin.ccloud.client.CCloudHttpRequests
 import io.confluent.intellijplugin.client.OAuthBearerAllowlist
 import io.confluent.intellijplugin.core.connection.exception.BdtConfigurationException
 import io.confluent.intellijplugin.core.connection.tunnel.BdtSshTunnelService
@@ -29,7 +30,8 @@ class ConfluentRegistryClient(restService: RestService, props: Map<String, Strin
         restService,
         100,
         KafkaRegistryUtil.getRegistrySchemaProviders(),
-        props, null
+        props,
+        mapOf("User-Agent" to CCloudHttpRequests.userAgent())
     )
 
     override fun dispose() {}
