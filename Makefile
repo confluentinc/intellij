@@ -145,6 +145,11 @@ build-plugin: setup-sdk
 test: setup-sdk
 	$(GRADLE) test -Dorg.gradle.console=plain
 
+# Run JetBrains Plugin Verifier against the oldest supported IDE and the newest release/EAP builds
+.PHONY: verify-plugin
+verify-plugin: setup-sdk
+	$(GRADLE) verifyPlugin -Dorg.gradle.console=plain
+
 
 # To run locally, ensure you're logged into Vault
 # Generates the `THIRD_PARTY_NOTICES.txt` using FOSSA and saves it to the root of the project.
