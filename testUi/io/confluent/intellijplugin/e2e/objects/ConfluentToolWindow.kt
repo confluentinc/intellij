@@ -27,12 +27,15 @@ class ConfluentToolWindow(private val driver: Driver) {
     }
 
     /** The signed-in view's environment selector; its label is a separate component, so find it by its panel. */
-    fun environmentCombo(): JComboBoxUiComponent = frame {
+    private fun environmentCombo(): JComboBoxUiComponent = frame {
         x { componentWithChild(byType(TOOL_WINDOW_DECORATOR), byVisibleText(ENVIRONMENT_LABEL)) }
             .comboBox { byType(COMBO_BOX) }
     }
 
     fun environmentNames(): List<String> = environmentCombo().listValues()
+
+    /** The environment names, or null while the selector isn't shown; doesn't wait for it to appear. */
+    fun environmentNamesIfShown(): List<String>? = environmentCombo().takeIf { it.present() }?.listValues()
 
     /** The error panel the signed-in view shows when loading CCloud resources fails. */
     fun connectionProblem(): UiComponent = frame { x { contains(byVisibleText(CONNECTION_PROBLEM)) } }

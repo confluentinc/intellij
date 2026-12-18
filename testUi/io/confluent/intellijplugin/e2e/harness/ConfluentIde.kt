@@ -48,7 +48,7 @@ object ConfluentIde {
         block: Driver.() -> Unit,
     ) {
         E2eConfig.desktopRunProblem()?.let { error(it) }
-        val testName = "${testInfo.testClass.get().simpleName}.${testInfo.testMethod.get().name}"
+        val testName = E2eConfig.testName(testInfo)
         val reportsDir = E2eConfig.reportsDir(testName).also { it.deleteRecursively() }
         val collector = ArtifactCollector(reportsDir)
         val zip = PluginZip.resolve()

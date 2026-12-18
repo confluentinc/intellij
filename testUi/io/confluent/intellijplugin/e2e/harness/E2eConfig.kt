@@ -1,5 +1,6 @@
 package io.confluent.intellijplugin.e2e.harness
 
+import org.junit.jupiter.api.TestInfo
 import java.nio.file.Path
 import kotlin.time.Duration
 
@@ -28,6 +29,9 @@ object E2eConfig {
             "UI tests take over the screen and mouse, so they don't run on a desktop; run `make test-ui`, " +
                 "which runs them in a container"
     }
+
+    /** `<Class>.<method>`: names the test's IDE context and its reports dir. */
+    fun testName(testInfo: TestInfo): String = "${testInfo.testClass.get().simpleName}.${testInfo.testMethod.get().name}"
 
     fun reportsDir(testName: String): Path =
         Path.of("build", "reports", "e2e").toAbsolutePath()

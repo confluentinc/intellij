@@ -34,7 +34,10 @@ object CCloudLogin {
      * run time. The testUi task sets PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD, which stops `Playwright.create()` from
      * installing every browser (about 1.3 GB instead of 0.3 GB).
      */
-    fun installBrowser() {
+    fun installBrowser() = browserInstalled
+
+    // retried on the next call if it throws
+    private val browserInstalled: Unit by lazy {
         val install = Driver.ensureDriverInstalled(emptyMap(), false).createProcessBuilder()
             .apply { command() += listOf("install", "--only-shell", "chromium") }
             .inheritIO()

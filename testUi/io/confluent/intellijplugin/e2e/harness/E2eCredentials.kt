@@ -10,9 +10,12 @@ class CCloudUser(val username: String, val password: String) {
     override fun toString() = "CCloudUser(<redacted>)"
 }
 
+private const val USERNAME = "E2E_USERNAME"
+private const val PASSWORD = "E2E_PASSWORD"
+
 /** Every secret the CCloud tests read; the IDE under test must never see them. */
 val E2E_SECRET_NAMES: List<String> = listOf(
-    "E2E_USERNAME", "E2E_PASSWORD",
+    USERNAME, PASSWORD,
     "E2E_KAFKA_API_KEY", "E2E_KAFKA_API_SECRET",
     "E2E_SR_API_KEY", "E2E_SR_API_SECRET",
 )
@@ -40,8 +43,8 @@ object E2eCredentials {
      * CI (so a broken secrets fetch can't pass with no coverage) and skips the test elsewhere.
      */
     fun ccloudUser(env: Map<String, String> = System.getenv(), dotenv: Path = Path.of(".env")): CCloudUser {
-        val values = resolve(listOf("E2E_USERNAME", "E2E_PASSWORD"), env, dotenv)
-        return CCloudUser(values.getValue("E2E_USERNAME"), values.getValue("E2E_PASSWORD"))
+        val values = resolve(listOf(USERNAME, PASSWORD), env, dotenv)
+        return CCloudUser(values.getValue(USERNAME), values.getValue(PASSWORD))
     }
 
     private fun resolve(names: List<String>, env: Map<String, String>, dotenv: Path): Map<String, String> {

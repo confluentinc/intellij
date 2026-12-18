@@ -11,7 +11,6 @@ import io.confluent.intellijplugin.e2e.harness.CCloudResources
 import io.confluent.intellijplugin.e2e.harness.ConfluentIde
 import io.confluent.intellijplugin.e2e.harness.E2eConfig
 import io.confluent.intellijplugin.e2e.harness.E2eCredentials
-import io.confluent.intellijplugin.e2e.harness.countExact
 import io.confluent.intellijplugin.e2e.harness.isNewSignInUrl
 import io.confluent.intellijplugin.e2e.objects.ConfluentToolWindow
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -27,7 +26,7 @@ class CCloudSignInTest {
     fun `should list the test environment once after signing in through the browser`(testInfo: TestInfo) {
         val user = E2eCredentials.ccloudUser()
         CCloudLogin.installBrowser()
-        val reportsDir = E2eConfig.reportsDir("${javaClass.simpleName}.${testInfo.testMethod.get().name}")
+        val reportsDir = E2eConfig.reportsDir(E2eConfig.testName(testInfo))
 
         // the plugin logs the signed-in email, which is accepted in artifacts; the password never is
         ConfluentIde.run(testInfo, runTimeout = 12.minutes, secrets = listOf(user.password)) {
@@ -48,14 +47,13 @@ class CCloudSignInTest {
 
             toolWindow.signInTitle().shouldBe("sign-in panel gone after signing in", notPresent, wait)
             waitFor("environments listed or a connection problem shown", timeout = E2eConfig.timeout(5.minutes)) {
-                // the combo appears only once environments load, and reading a missing one throws
-                toolWindow.connectionProblem().present() ||
-                    runCatching { toolWindow.environmentNames().isNotEmpty() }.getOrDefault(false)
+                toolWindow.connectionProblem().present() || !toolWindow.environmentNamesIfShown().isNullOrEmpty()
             }
             // fail now rather than wait: the panel stays until the next refresh
             assertFalse(toolWindow.connectionProblem().present(), "the tool window showed \"Connection problem.\" after signing in")
             val names = toolWindow.environmentNames()
-            assertEquals(1, countExact(names, CCloudResources.environmentName), "environments listed: $names")
+            // exact match: a name like intellij-test-env-2 must not count
+            assertEquals(1, names.count { it == CCloudResources.environmentName }, "environments listed: $names")
         }
     }
 }
