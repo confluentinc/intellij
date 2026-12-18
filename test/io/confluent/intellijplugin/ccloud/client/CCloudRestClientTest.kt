@@ -265,7 +265,7 @@ class CCloudRestClientTest {
             fetchEnvironments()
 
             wireMock.verify(getRequestedFor(urlEqualTo("/org/v2/environments"))
-                .withHeader("User-Agent", matching("confluent-for-intellij/v.+ \\(https://confluent\\.io; support@confluent\\.io\\)")))
+                .withHeader("User-Agent", equalTo(CCloudHttpRequests.userAgent())))
         }
     }
 

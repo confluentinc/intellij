@@ -2,10 +2,11 @@ package io.confluent.intellijplugin.ccloud.auth
 
 import com.github.tomakehurst.wiremock.client.WireMock
 import com.intellij.testFramework.junit5.TestApplication
+import com.intellij.util.io.HttpRequests
+import io.confluent.intellijplugin.ccloud.client.CCloudHttpRequests
+import io.confluent.intellijplugin.testutil.wireMockExtension
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.*
-import com.intellij.util.io.HttpRequests
-import io.confluent.intellijplugin.testutil.wireMockExtension
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -105,7 +106,7 @@ class CCloudOAuthHttpClientTest {
             }
 
             wireMock.verify(WireMock.postRequestedFor(WireMock.urlEqualTo("/oauth/token"))
-                .withHeader("User-Agent", WireMock.matching("confluent-for-intellij/v.+ \\(https://confluent\\.io; support@confluent\\.io\\)")))
+                .withHeader("User-Agent", WireMock.equalTo(CCloudHttpRequests.userAgent())))
         }
     }
 

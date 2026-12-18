@@ -1,11 +1,11 @@
 package io.confluent.intellijplugin.ccloud.auth
 
 import com.intellij.util.io.HttpRequests
+import io.confluent.intellijplugin.ccloud.client.CCloudHttpRequests
+import io.confluent.intellijplugin.ccloud.client.CCloudRetryPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import io.confluent.intellijplugin.ccloud.client.CCloudRetryPolicy
-import io.confluent.intellijplugin.ccloud.client.CCloudUserAgent
 import java.net.HttpURLConnection
 import java.net.URLEncoder
 
@@ -59,12 +59,11 @@ object CCloudOAuthHttpClient {
         body: String,
         bearerToken: String? = null
     ): HttpResponseWithHeaders = withContext(Dispatchers.IO) {
-        HttpRequests.post(url, contentType)
+        CCloudHttpRequests.post(url, contentType)
             .connectTimeout(CONNECT_TIMEOUT_MS)
             .readTimeout(READ_TIMEOUT_MS)
             .throwStatusCodeException(false)
             .tuner { conn ->
-                conn.setRequestProperty(CCloudUserAgent.HEADER_NAME, CCloudUserAgent.headerValue())
                 bearerToken?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
             }
             .connect { request ->

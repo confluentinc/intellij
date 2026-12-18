@@ -166,8 +166,7 @@ class CCloudRestClient(
 
         val baseHeaders = mapOf(
             "Authorization" to "Bearer $token",
-            "Content-Type" to "application/json",
-            CCloudUserAgent.HEADER_NAME to CCloudUserAgent.headerValue()
+            "Content-Type" to "application/json"
         )
 
         return baseHeaders + additionalHeaders
@@ -359,7 +358,7 @@ class CCloudRestClient(
         body: String? = null
     ): RawResponse = runInterruptible(Dispatchers.IO) {
         try {
-            HttpRequests.request(url)
+            CCloudHttpRequests.request(url)
                 .connectTimeout(connectTimeoutMs)
                 .readTimeout(readTimeoutMs)
                 .throwStatusCodeException(false)

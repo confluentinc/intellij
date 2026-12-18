@@ -7,6 +7,7 @@ import com.squareup.moshi.JsonReader
 import com.squareup.moshi.JsonWriter
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import io.confluent.intellijplugin.ccloud.client.CCloudHttpRequests
 import io.confluent.intellijplugin.scaffold.model.ApplyScaffoldV1TemplateRequest
 import io.confluent.intellijplugin.scaffold.model.Scaffoldv1TemplateList
 import kotlinx.coroutines.Dispatchers
@@ -114,7 +115,7 @@ class ScaffoldHttpClient(
             val url = "$baseUrl/scaffold/v1/template-collections/$collectionName/templates"
             thisLogger().debug("Fetching from URL: $url")
 
-            val responseBody = HttpRequests.request(url)
+            val responseBody = CCloudHttpRequests.request(url)
                 .connectTimeout(connectTimeoutMs)
                 .readTimeout(readTimeoutMs)
                 .throwStatusCodeException(false)
@@ -151,7 +152,7 @@ class ScaffoldHttpClient(
         val requestBody = moshi.adapter(ApplyScaffoldV1TemplateRequest::class.java)
             .toJson(ApplyScaffoldV1TemplateRequest(options = options))
 
-        HttpRequests.post(url, "application/json")
+        CCloudHttpRequests.post(url, "application/json")
             .connectTimeout(connectTimeoutMs)
             .readTimeout(readTimeoutMs)
             .throwStatusCodeException(false)
