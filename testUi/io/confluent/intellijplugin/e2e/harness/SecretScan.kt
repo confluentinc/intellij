@@ -3,6 +3,7 @@ package io.confluent.intellijplugin.e2e.harness
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.deleteIfExists
+import kotlin.io.path.exists
 import kotlin.io.path.inputStream
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.relativeTo
@@ -17,7 +18,8 @@ object SecretScan {
     /** Relative paths of the files that contain any of [secrets], compared byte for byte. */
     fun filesContaining(dir: Path, secrets: Collection<String>): List<Path> {
         val needles = secrets.filter { it.length >= MIN_SECRET_LENGTH }.map { latin1(it.toByteArray()) }
-        if (needles.isEmpty()) return emptyList()
+        // the IDE can fail before any artifact is written
+        if (needles.isEmpty() || !dir.exists()) return emptyList()
         return Files.walk(dir).use { paths ->
             paths.asSequence()
                 .filter { it.isRegularFile() && containsAny(it, needles) }

@@ -46,6 +46,15 @@ class SecretScanTest {
     }
 
     @Test
+    fun `should return no leak when the directory was never created`(@TempDir dir: Path) {
+        val missing = dir.resolve("never-created")
+
+        val failure = SecretScan.leakFailure(missing, listOf(secret))
+
+        assertNull(failure)
+    }
+
+    @Test
     fun `should return nothing for a clean directory`(@TempDir dir: Path) {
         dir.resolve("log.txt").writeText("all clean")
 
