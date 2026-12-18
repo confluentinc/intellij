@@ -15,6 +15,7 @@ import io.confluent.intellijplugin.e2e.harness.countExact
 import io.confluent.intellijplugin.e2e.harness.isNewSignInUrl
 import io.confluent.intellijplugin.e2e.objects.ConfluentToolWindow
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInfo
 import kotlin.time.Duration.Companion.minutes
@@ -51,7 +52,8 @@ class CCloudSignInTest {
                 toolWindow.connectionProblem().present() ||
                     runCatching { toolWindow.environmentNames().isNotEmpty() }.getOrDefault(false)
             }
-            toolWindow.connectionProblem().shouldBe("no connection problem after signing in", notPresent, wait)
+            // fail now rather than wait: the panel stays until the next refresh
+            assertFalse(toolWindow.connectionProblem().present(), "the tool window showed \"Connection problem.\" after signing in")
             val names = toolWindow.environmentNames()
             assertEquals(1, countExact(names, CCloudResources.environmentName), "environments listed: $names")
         }
