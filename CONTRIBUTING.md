@@ -110,6 +110,8 @@ To watch or record a run:
 Each test's artifacts land in `build/reports/e2e/<test>/`: `end-state.png`, and on failure a `driverError` screenshot
 plus `ui-hierarchy/ui.html` under `logs-*/`, next to the IDE's `idea.log`.
 
+The `/intellij-ui-tests` Claude skill covers running these tests, triaging a failed run, and writing new ones.
+
 The IDE version under test is pinned in `testUi/ide.properties`. To move to a newer IntelliJ IDEA release, change
 `version`, run `make test-ui`, and commit the change once it passes.
 The Starter and Driver libraries follow the build's platform version, not this pin, so when a newer IDE breaks a
