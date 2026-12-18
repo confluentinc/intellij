@@ -5,11 +5,11 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 @TestApplication
-class CCloudUserAgentTest {
+class CCloudHttpRequestsTest {
 
     @Test
-    fun `headerValue matches expected format`() {
-        val userAgent = CCloudUserAgent.headerValue()
+    fun `userAgent matches expected format`() {
+        val userAgent = CCloudHttpRequests.userAgent()
 
         assertTrue(
             userAgent.matches(Regex("confluent-for-intellij/v.+ \\(https://confluent\\.io; support@confluent\\.io\\)")),

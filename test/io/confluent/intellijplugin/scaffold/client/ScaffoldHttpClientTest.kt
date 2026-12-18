@@ -4,6 +4,7 @@ import com.github.tomakehurst.wiremock.client.WireMock
 import com.intellij.testFramework.junit5.TestApplication
 import com.intellij.util.io.HttpRequests
 import com.squareup.moshi.JsonEncodingException
+import io.confluent.intellijplugin.ccloud.client.CCloudHttpRequests
 import io.confluent.intellijplugin.testutil.fixture
 import io.confluent.intellijplugin.testutil.wireMockExtension
 import kotlinx.coroutines.runBlocking
@@ -59,6 +60,11 @@ class ScaffoldHttpClientTest {
             assertEquals("1.0.0", template1.spec.version)
             assertEquals("Java", template1.spec.language)
             assertEquals(listOf("kafka", "streams"), template1.spec.tags)
+
+            wireMock.verify(
+                WireMock.getRequestedFor(WireMock.urlEqualTo("/scaffold/v1/template-collections/intellij/templates"))
+                    .withHeader("User-Agent", WireMock.equalTo(CCloudHttpRequests.userAgent()))
+            )
         }
 
         @Test
