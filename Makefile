@@ -158,8 +158,10 @@ ifeq ($(CI),true)
 # CI compiles in a Gradle run of its own, with no daemons, so the compiler's memory is freed before the IDE
 # starts (the 8 GB agent ran out of memory otherwise)
 TEST_UI_GRADLE = $(GRADLE) --no-daemon -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.console=plain $(PR_GRADLE_ARGS)
+# the secrets prologue exports these for the tests; the searchable-options IDE that buildPlugin starts doesn't need them
+E2E_SECRET_NAMES := E2E_USERNAME E2E_PASSWORD E2E_KAFKA_API_KEY E2E_KAFKA_API_SECRET E2E_SR_API_KEY E2E_SR_API_SECRET
 test-ui: setup-sdk
-	$(TEST_UI_GRADLE) buildPlugin testUiClasses
+	(unset $(E2E_SECRET_NAMES); $(TEST_UI_GRADLE) buildPlugin testUiClasses)
 	$(TEST_UI_GRADLE) testUi -PskipE2eHarnessTests=true $(TEST_UI_ARGS)
 else
 test-ui:

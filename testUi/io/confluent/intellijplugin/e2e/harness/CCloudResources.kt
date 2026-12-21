@@ -11,12 +11,12 @@ object CCloudResources {
         stream.use { load(it) }
     }
 
-    val environmentName: String = require(props, "environment.name")
-    val clusterName: String = require(props, "cluster.name")
-    val kafkaBootstrap: String = require(props, "kafka.bootstrap")
-    val schemaRegistryEndpoint: String = require(props, "schema-registry.endpoint")
+    val environmentName: String = requiredProperty(props, "environment.name")
+    val clusterName: String = requiredProperty(props, "cluster.name")
+    val kafkaBootstrap: String = requiredProperty(props, "kafka.bootstrap")
+    val schemaRegistryEndpoint: String = requiredProperty(props, "schema-registry.endpoint")
 
-    internal fun require(props: Properties, key: String): String =
+    internal fun requiredProperty(props: Properties, key: String): String =
         props.getProperty(key)?.takeIf { it.isNotBlank() }
             ?: error("testUi/resources/e2e/ccloud.properties has no $key")
 }

@@ -9,11 +9,12 @@ import org.kodein.di.bindSingleton
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 
+// don't override isBuildRunningOnCI: Starter then logs the IDE's full environment, CCloud test secrets included
+
 /**
  * Starter's CI hook. Copies the artifacts Starter publishes (logs, screenshots, UI hierarchy) into the
  * current test's reports dir, and records IDE errors thrown from plugin code.
  */
-// don't override isBuildRunningOnCI: Starter then logs the IDE's full environment, CCloud test secrets included
 object E2eCiServer : CIServer by NoCIServer {
     @Volatile
     private var collector: ArtifactCollector? = null

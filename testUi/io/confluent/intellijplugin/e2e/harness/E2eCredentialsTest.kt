@@ -44,6 +44,20 @@ class E2eCredentialsTest {
         }
 
         @Test
+        fun `should drop a leading export from the key`() {
+            val parsed = parseDotEnv(text("shell-style.dotenv"))
+
+            assertEquals("sentinel-user@example.com", parsed["E2E_USERNAME"])
+        }
+
+        @Test
+        fun `should keep an unquoted value with equals and hash signs whole`() {
+            val parsed = parseDotEnv(text("shell-style.dotenv"))
+
+            assertEquals("SENTINEL-a=b#c", parsed["E2E_PASSWORD"])
+        }
+
+        @Test
         fun `should report a malformed line by number without its content`() {
             val error = assertThrows<IllegalArgumentException> { parseDotEnv(text("malformed.dotenv")) }
 
@@ -53,11 +67,14 @@ class E2eCredentialsTest {
     }
 
     @Nested
-    inner class CcloudUser {
+    inner class CCloudUser {
+
+        // on CI a resolution bug fails the test; elsewhere it would only skip
+        private val ON_CI = mapOf("CI" to "true")
 
         @Test
         fun `should read the user from the dotenv file`() {
-            val user = E2eCredentials.ccloudUser(env = emptyMap(), dotenv = fixture("complete.dotenv"))
+            val user = E2eCredentials.ccloudUser(env = ON_CI, dotenv = fixture("complete.dotenv"))
 
             assertEquals("sentinel-user@example.com", user.username)
             assertEquals("SENTINEL-pass=with#chars", user.password)
@@ -65,7 +82,7 @@ class E2eCredentialsTest {
 
         @Test
         fun `should prefer process env over the dotenv file`() {
-            val env = mapOf("E2E_PASSWORD" to "from-env")
+            val env = ON_CI + mapOf("E2E_PASSWORD" to "from-env")
 
             val user = E2eCredentials.ccloudUser(env = env, dotenv = fixture("complete.dotenv"))
 
@@ -74,7 +91,7 @@ class E2eCredentialsTest {
 
         @Test
         fun `should read the user from process env when there is no dotenv file`() {
-            val env = mapOf("E2E_USERNAME" to "u", "E2E_PASSWORD" to "p")
+            val env = ON_CI + mapOf("E2E_USERNAME" to "u", "E2E_PASSWORD" to "p")
 
             val user = E2eCredentials.ccloudUser(env = env, dotenv = Path.of("does-not-exist.env"))
 
@@ -102,6 +119,15 @@ class E2eCredentialsTest {
         }
 
         @Test
+        fun `should name the dotenv file it looked for when skipping`() {
+            val missing = Path.of("does-not-exist.env")
+
+            val skip = assertThrows<TestAbortedException> { E2eCredentials.ccloudUser(env = emptyMap(), dotenv = missing) }
+
+            assertTrue(skip.message!!.contains("${missing.toAbsolutePath()} not found"), skip.message)
+        }
+
+        @Test
         fun `should treat a blank value as missing`() {
             val env = mapOf("CI" to "true", "E2E_USERNAME" to "u", "E2E_PASSWORD" to " ")
 
@@ -113,8 +139,18 @@ class E2eCredentialsTest {
         }
 
         @Test
+        fun `should record the password for the artifact scan but not the username`() {
+            val env = mapOf("CI" to "true", "E2E_USERNAME" to "recorded-user", "E2E_PASSWORD" to "recorded-password")
+
+            E2eCredentials.ccloudUser(env = env, dotenv = Path.of("does-not-exist.env"))
+
+            assertTrue("recorded-password" in E2eCredentials.loadedSecrets())
+            assertFalse("recorded-user" in E2eCredentials.loadedSecrets())
+        }
+
+        @Test
         fun `should not print values in toString`() {
-            val user = E2eCredentials.ccloudUser(env = emptyMap(), dotenv = fixture("complete.dotenv"))
+            val user = E2eCredentials.ccloudUser(env = ON_CI, dotenv = fixture("complete.dotenv"))
 
             val printed = user.toString()
 

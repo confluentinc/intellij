@@ -17,14 +17,17 @@ for e2e_entry in \
     schema-registry:e2e_sr_api_key schema-registry:e2e_sr_api_secret; do
     e2e_path="$E2E_VAULT_PREFIX/${e2e_entry%%:*}"
     e2e_field="${e2e_entry#*:}"
-    # vault's output is dropped on failure, and no message here ever includes a value
-    if ! e2e_value=$(vault kv get -field="$e2e_field" "$e2e_path" 2>/dev/null) || [ -z "$e2e_value" ]; then
-        echo "Error: could not read a non-empty $e2e_field from $e2e_path in Vault" >&2
-        unset e2e_entry e2e_path e2e_field e2e_value
+    # stdout carries the value, so only vault's stderr (an auth or network error) reaches the log
+    e2e_err=$(mktemp)
+    if ! e2e_value=$(vault kv get -field="$e2e_field" "$e2e_path" 2>"$e2e_err") || [ -z "$e2e_value" ]; then
+        echo "Error: could not read a non-empty $e2e_field from $e2e_path in Vault: $(head -c 500 "$e2e_err")" >&2
+        rm -f "$e2e_err"
+        unset e2e_entry e2e_path e2e_field e2e_value e2e_err
         return 1 2>/dev/null || exit 1
     fi
+    rm -f "$e2e_err"
     export "$(echo "$e2e_field" | tr '[:lower:]' '[:upper:]')"="$e2e_value"
 done
-unset e2e_entry e2e_path e2e_field e2e_value E2E_VAULT_PREFIX
+unset e2e_entry e2e_path e2e_field e2e_value e2e_err E2E_VAULT_PREFIX
 
 echo "[INFO] E2E secrets retrieved from Vault"

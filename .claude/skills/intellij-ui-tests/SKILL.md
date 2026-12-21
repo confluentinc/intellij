@@ -56,7 +56,7 @@ Local only. CI runs Gradle on the agent with no Docker; see "Reading the failure
 | Port 5900 busy  | `docker run` fails to bind with `E2E_ENABLE_DISPLAY=1`             | Screen Sharing or another VNC server holds 5900                                            |
 | Display helpers | `E2E: Xvfb did not start`, `x11vnc did not start`, `ffmpeg exited` | logs in `build/reports/e2e/display/`                                                       |
 | Reset caches    | `docker volume rm intellij-e2e-gradle`; `./gradlew clean`          | last resort; `clean` deletes `build/docker/` (re-download)                                 |
-| CCloud skipped  | `E2E credentials not set (...)`                                    | no repo-root `.env`; CONTRIBUTING.md, "UI smoke tests"                                     |
+| CCloud skipped  | `E2E credentials not set (...)`                                    | no repo-root `.env` (message names the path); CONTRIBUTING.md, "CCloud tests"                                     |
 | Chromium        | `Chromium install failed` / `timed out`                            | the login browser (~290 MB) downloads into `build/playwright-browsers/`; check the network |
 
 Ask before stopping containers you didn't start. The kernel log of Docker Desktop's VM needs a privileged root
@@ -109,8 +109,8 @@ logs-*/
   anyway: another plugin's error can still explain a UI that never appeared.
 - On CI, the epilogue's `make ci-e2e-diagnostics` prints `free -m` and OOM lines from `dmesg`.
 - `missing E2E credentials: ...` on CI means `scripts/get-e2e-secrets.sh` exported nothing; its own error line in
-  the prologue names the Vault field. `CCloud login failed at step '<name>'` names the login-page step; read
-  `login-failure.png`. The error carries no cause, so the page's own message is only in the screenshot.
+  the prologue names the Vault field. `CCloud login failed at step '<name>' (<class>)` names the login-page step
+  and Playwright's error class (`TimeoutError`: the page never showed that field); read `login-failure.png`. The error carries no cause, so the page's own message is only in the screenshot.
 
 **Harmless noise** (in every passing run, local and CI, CCloud tests included, on IDE 2026.3.1; re-check this
 list whenever `testUi/ide.properties` changes):

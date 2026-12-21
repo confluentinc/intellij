@@ -38,13 +38,12 @@ object ConfluentIde {
      * Runs [block] against a fresh IDE in free mode with the plugin installed, after checking the plugin
      * loaded from the zip. Saves the IDE logs under [E2eConfig.reportsDir], plus an `end-state.png` screenshot
      * when [block] passes (Starter saves its own on failure), and fails the test if the IDE reported an error
-     * from plugin code or if any of [secrets] appears in the saved artifacts.
+     * from plugin code or if a secret loaded through [E2eCredentials] appears in the saved artifacts.
      */
     @OptIn(ExperimentalPathApi::class)
     fun run(
         testInfo: TestInfo,
         runTimeout: Duration = 15.minutes,
-        secrets: Collection<String> = emptyList(),
         block: Driver.() -> Unit,
     ) {
         E2eConfig.desktopRunProblem()?.let { error(it) }
@@ -84,8 +83,7 @@ object ConfluentIde {
         // the IDE reports its errors to the CIServer only after it exits
         val failure = combineFailures(outcome.exceptionOrNull(), E2eCiServer.finish())
         // a leaked secret leads, even over a skip, so it can't pass unnoticed
-        SecretScan.leakFailure(reportsDir, secrets)?.let { leak -> failure?.let(leak::addSuppressed); throw leak }
-        failure?.let { throw it }
+        SecretScan.checkArtifacts(reportsDir, E2eCredentials.loadedSecrets(), failure)?.let { throw it }
     }
 
     // a forced kill after a hung exit skips Starter's own wait for the IDE's error reports and logs

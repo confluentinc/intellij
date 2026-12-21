@@ -2,6 +2,7 @@ package io.confluent.intellijplugin.e2e.harness
 
 import org.junit.jupiter.api.Assumptions
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 
@@ -27,7 +28,8 @@ internal fun parseDotEnv(text: String): Map<String, String> =
         .associate { (index, line) ->
             val separator = line.indexOf('=')
             require(separator > 0) { "malformed .env line ${index + 1}" }
-            line.substring(0, separator).trim() to unquote(line.substring(separator + 1).trim())
+            line.substring(0, separator).trim().removePrefix("export ").trim() to
+                unquote(line.substring(separator + 1).trim())
         }
 
 private fun unquote(value: String): String =
@@ -38,12 +40,18 @@ private fun unquote(value: String): String =
     }
 
 object E2eCredentials {
+    /** Every secret value a test has loaded, for the artifact scan; the username is accepted in artifacts. */
+    fun loadedSecrets(): Set<String> = loaded
+
+    private val loaded: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /**
      * Reads the CCloud user from the environment, then the repo-root `.env`. When either is missing, fails on
      * CI (so a broken secrets fetch can't pass with no coverage) and skips the test elsewhere.
      */
     fun ccloudUser(env: Map<String, String> = System.getenv(), dotenv: Path = Path.of(".env")): CCloudUser {
         val values = resolve(listOf(USERNAME, PASSWORD), env, dotenv)
+        loaded += values.getValue(PASSWORD)
         return CCloudUser(values.getValue(USERNAME), values.getValue(PASSWORD))
     }
 
@@ -52,9 +60,10 @@ object E2eCredentials {
         val values = names.associateWith { name -> env[name]?.takeIf { it.isNotBlank() } ?: fromFile[name] }
         val missing = values.filterValues { it.isNullOrBlank() }.keys
         if (missing.isNotEmpty()) {
-            val names = missing.joinToString()
-            if (E2eConfig.isCi(env)) error("missing E2E credentials: $names; the CI secrets fetch should set them")
-            Assumptions.abort<Nothing>("E2E credentials not set ($names); see CONTRIBUTING.md, \"UI smoke tests\"")
+            val missingNames = missing.joinToString()
+            if (E2eConfig.isCi(env)) error("missing E2E credentials: $missingNames; the CI secrets fetch should set them")
+            val file = dotenv.toAbsolutePath().let { if (dotenv.exists()) "$it lacks them" else "$it not found" }
+            Assumptions.abort<Nothing>("E2E credentials not set ($missingNames; $file); see CONTRIBUTING.md, \"CCloud tests\"")
         }
         return values.mapValues { (_, value) -> value!! }
     }

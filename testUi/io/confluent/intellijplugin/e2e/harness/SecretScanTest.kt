@@ -3,12 +3,15 @@ package io.confluent.intellijplugin.e2e.harness
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
+import kotlin.io.path.isReadable
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 
@@ -93,5 +96,40 @@ class SecretScanTest {
         val failure = SecretScan.leakFailure(dir, listOf(secret))
 
         assertNull(failure)
+    }
+
+    @Test
+    fun `should report a file it cannot read`(@TempDir dir: Path) {
+        val locked = dir.resolve("locked.log").apply { writeText("unknown content") }
+        locked.toFile().setReadable(false)
+        assumeFalse(locked.isReadable(), "root reads every file")
+
+        val found = SecretScan.filesContaining(dir, listOf(secret))
+
+        assertEquals(listOf(Path.of("locked.log")), found)
+    }
+
+    @Test
+    fun `should keep the test failure when the scan itself fails`(@TempDir dir: Path) {
+        val reports = dir.resolve("reports").createDirectories()
+        val sub = reports.resolve("sub").createDirectories().apply { toFile().setReadable(false) }
+        assumeFalse(sub.isReadable(), "root reads every directory")
+        val testFailure = IllegalStateException("the real failure")
+
+        val outcome = SecretScan.checkArtifacts(reports, listOf(secret), testFailure)
+
+        assertTrue(outcome is AssertionError, "got $outcome")
+        assertTrue(outcome!!.message!!.startsWith("could not scan the test artifacts for secrets"))
+        assertEquals(listOf(testFailure), outcome.suppressed.toList())
+    }
+
+    @Test
+    fun `should return the test failure unchanged when nothing leaked`(@TempDir dir: Path) {
+        dir.resolve("clean.txt").writeText("fine")
+        val testFailure = IllegalStateException("the real failure")
+
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), testFailure)
+
+        assertSame(testFailure, outcome)
     }
 }

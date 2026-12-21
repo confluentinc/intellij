@@ -28,8 +28,7 @@ class CCloudSignInTest {
         CCloudLogin.installBrowser()
         val reportsDir = E2eConfig.reportsDir(E2eConfig.testName(testInfo))
 
-        // the plugin logs the signed-in email, which is accepted in artifacts; the password never is
-        ConfluentIde.run(testInfo, runTimeout = 12.minutes, secrets = listOf(user.password)) {
+        ConfluentIde.run(testInfo, runTimeout = 12.minutes) {
             val toolWindow = ConfluentToolWindow(this)
             val wait = E2eConfig.timeout(30.seconds)
             toolWindow.stripeButton().shouldBe("Confluent stripe button shown", present, wait)
@@ -40,17 +39,32 @@ class CCloudSignInTest {
             val before = browser.getLatestUrl()
 
             toolWindow.signInButton().click()
-            val url = waitNotNull("the plugin opened the CCloud sign-in page", timeout = wait) {
-                browser.getLatestUrl()?.takeIf { isNewSignInUrl(before, it) }
+            // the query string carries OAuth state, so a failure reports only the URL's path
+            var lastUrl: String? = null
+            val url = waitNotNull(
+                "the plugin opened the CCloud sign-in page",
+                timeout = wait,
+                errorMessage = { "last URL opened: ${lastUrl?.substringBefore('?')}" },
+            ) {
+                browser.getLatestUrl()?.also { lastUrl = it }?.takeIf { isNewSignInUrl(before, it) }
             }
             CCloudLogin.signIn(url, user, reportsDir)
 
             toolWindow.signInTitle().shouldBe("sign-in panel gone after signing in", notPresent, wait)
-            waitFor("environments listed or a connection problem shown", timeout = E2eConfig.timeout(5.minutes)) {
-                toolWindow.connectionProblem().present() || !toolWindow.environmentNamesIfShown().isNullOrEmpty()
+            var lastNames: List<String>? = null
+            waitFor(
+                "environments listed or a connection problem shown",
+                timeout = E2eConfig.timeout(5.minutes),
+                errorMessage = { "Environment list last showed: ${lastNames ?: "no list"}" },
+            ) {
+                lastNames = toolWindow.environmentNamesIfShown()
+                toolWindow.connectionProblem().present() || !lastNames.isNullOrEmpty()
             }
             // fail now rather than wait: the panel stays until the next refresh
-            assertFalse(toolWindow.connectionProblem().present(), "the tool window showed \"Connection problem.\" after signing in")
+            assertFalse(
+                toolWindow.connectionProblem().present(),
+                "the tool window showed \"Connection problem.\" after signing in",
+            )
             val names = toolWindow.environmentNames()
             // exact match: a name like intellij-test-env-2 must not count
             assertEquals(1, names.count { it == CCloudResources.environmentName }, "environments listed: $names")

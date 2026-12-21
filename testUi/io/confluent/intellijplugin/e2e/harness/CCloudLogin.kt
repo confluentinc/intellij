@@ -32,17 +32,20 @@ object CCloudLogin {
     /**
      * Downloads Chromium's headless shell if needed, before an IDE starts so the download doesn't eat into its
      * run time. The testUi task sets PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD, which stops `Playwright.create()` from
-     * installing every browser (about 1.3 GB instead of 0.3 GB).
+     * installing every browser (about 1.3 GB instead of 0.3 GB). Runs once per JVM; a failed install is retried
+     * on the next call.
      */
-    fun installBrowser() = browserInstalled
+    fun installBrowser(): Unit = browserInstalled
 
-    // retried on the next call if it throws
     private val browserInstalled: Unit by lazy {
         val install = Driver.ensureDriverInstalled(emptyMap(), false).createProcessBuilder()
             .apply { command() += listOf("install", "--only-shell", "chromium") }
             .inheritIO()
             .start()
-        check(install.waitFor(INSTALL_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS)) { "Chromium install timed out" }
+        if (!install.waitFor(INSTALL_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS)) {
+            install.destroyForcibly()
+            error("Chromium install timed out")
+        }
         check(install.exitValue() == 0) { "Chromium install failed with exit code ${install.exitValue()}" }
     }
 
@@ -68,7 +71,8 @@ object CCloudLogin {
         step("enter the email") { page.fill("[name=email]", user.username) }
         step("submit the email") { page.click("[type=submit]") }
         step("enter the password") { page.fill("[name=password]", user.password) }
-        step("submit the password") { page.click("[type=submit]") }
+        // the callback holds its response until the IDE's token exchange ends, so don't wait for that navigation here
+        step("submit the password") { page.click("[type=submit]", Page.ClickOptions().setNoWaitAfter(true)) }
         val heading = step("wait for the IDE's callback page") {
             val outcome = page.locator("h1", Page.LocatorOptions().setHasText(COMPLETE))
                 .or(page.locator("h1", Page.LocatorOptions().setHasText(FAILED)))
@@ -82,12 +86,12 @@ object CCloudLogin {
         if (heading != COMPLETE) throw AssertionError("the IDE's callback page says \"$heading\"; see $SCREENSHOT")
     }
 
-    /** Runs [block], replacing a Playwright failure with one that carries no cause and no typed value. */
+    /** Runs [block], replacing a Playwright failure with one that keeps only its class: no cause, no typed value. */
     internal fun <T> step(name: String, block: () -> T): T =
         try {
             block()
-        } catch (_: PlaywrightException) {
-            throw AssertionError("CCloud login failed at step '$name'; see $SCREENSHOT")
+        } catch (e: PlaywrightException) {
+            throw AssertionError("CCloud login failed at step '$name' (${e.javaClass.simpleName}); see $SCREENSHOT")
         }
 
     // masks both inputs, since the email field may still hold the address; returns a value-free failure
