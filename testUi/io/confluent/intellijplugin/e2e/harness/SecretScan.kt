@@ -5,6 +5,7 @@ import java.io.UncheckedIOException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.createFile
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
@@ -15,6 +16,9 @@ import kotlin.streams.asSequence
 
 /** Finds files under a directory that contain a secret value, so a leak fails the test instead of shipping. */
 object SecretScan {
+    /** Left in a test's reports dir when cleanup didn't finish; `make ci-e2e-artifacts` won't upload that dir. */
+    const val INCOMPLETE_MARKER = "SCAN-INCOMPLETE"
+
     // shorter values match by chance in binary files
     private const val MIN_SECRET_LENGTH = 6
     private const val CHUNK_SIZE = 1 shl 20
@@ -37,7 +41,11 @@ object SecretScan {
     fun leakFailure(dir: Path, secrets: Collection<String>): AssertionError? {
         val leaked = filesContaining(dir, secrets).ifEmpty { return null }
         val error = AssertionError("secret value found in test artifacts, files deleted: ${leaked.joinToString()}")
-        leaked.forEach { file -> runCatching { dir.resolve(file).deleteIfExists() }.exceptionOrNull()?.let(error::addSuppressed) }
+        val undeleted = leaked.mapNotNull { file ->
+            runCatching { dir.resolve(file).deleteIfExists() }.exceptionOrNull()
+        }
+        undeleted.forEach(error::addSuppressed)
+        if (undeleted.isNotEmpty()) markIncomplete(dir, error)
         return error
     }
 
@@ -59,7 +67,15 @@ object SecretScan {
     private fun unscannedFailure(dir: Path, cause: Exception): AssertionError {
         val deleted = runCatching { dir.deleteRecursively() }.isSuccess
         val what = if (deleted) "deleted them" else "could not delete all of them"
-        return AssertionError("could not scan the test artifacts for secrets, so $what: ${cause.javaClass.simpleName}", cause)
+        val message = "could not scan the test artifacts for secrets, so $what: ${cause.javaClass.simpleName}"
+        val error = AssertionError(message, cause)
+        if (!deleted) markIncomplete(dir, error)
+        return error
+    }
+
+    // the CI epilogue uploads even after a failed test, so this is what keeps undeleted files from shipping
+    private fun markIncomplete(dir: Path, error: AssertionError) {
+        runCatching { dir.resolve(INCOMPLETE_MARKER).createFile() }.exceptionOrNull()?.let(error::addSuppressed)
     }
 
     // a file that can't be read can't be cleared, so it counts as a hit and gets deleted

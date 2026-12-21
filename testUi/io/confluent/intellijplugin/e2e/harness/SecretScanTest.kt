@@ -12,6 +12,7 @@ import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.isReadable
+import kotlin.io.path.isWritable
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 
@@ -90,6 +91,29 @@ class SecretScanTest {
     }
 
     @Test
+    fun `should leave no marker when every leaked file was deleted`(@TempDir dir: Path) {
+        dir.resolve("idea.log").writeText("password=$secret")
+
+        SecretScan.leakFailure(dir, listOf(secret))
+
+        assertFalse(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
+    }
+
+    @Test
+    fun `should mark the dir for the upload to skip when a leaked file cannot be deleted`(@TempDir dir: Path) {
+        val sub = dir.resolve("logs").createDirectories()
+        sub.resolve("idea.log").writeText("password=$secret")
+        sub.toFile().setWritable(false)
+        assumeFalse(sub.isWritable(), "root deletes from every directory")
+
+        val failure = SecretScan.leakFailure(dir, listOf(secret))
+
+        sub.toFile().setWritable(true)
+        assertTrue(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
+        assertEquals(1, failure!!.suppressed.size)
+    }
+
+    @Test
     fun `should report no leak for clean artifacts`(@TempDir dir: Path) {
         dir.resolve("clean.txt").writeText("fine")
 
@@ -121,6 +145,19 @@ class SecretScanTest {
         assertTrue(outcome is AssertionError, "got $outcome")
         assertTrue(outcome!!.message!!.startsWith("could not scan the test artifacts for secrets"))
         assertEquals(listOf(testFailure), outcome.suppressed.toList())
+    }
+
+    @Test
+    fun `should mark the dir for the upload to skip when an unscanned dir cannot be deleted`(@TempDir dir: Path) {
+        val reports = dir.resolve("reports").createDirectories()
+        val sub = reports.resolve("sub").createDirectories().apply { toFile().setReadable(false) }
+        assumeFalse(sub.isReadable(), "root reads every directory")
+
+        val outcome = SecretScan.checkArtifacts(reports, listOf(secret), failure = null)
+
+        sub.toFile().setReadable(true)
+        assertTrue(outcome!!.message!!.contains("could not delete all of them"), outcome.message)
+        assertTrue(reports.resolve(SecretScan.INCOMPLETE_MARKER).exists())
     }
 
     @Test
