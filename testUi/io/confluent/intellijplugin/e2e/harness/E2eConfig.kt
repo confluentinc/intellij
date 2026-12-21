@@ -1,10 +1,26 @@
 package io.confluent.intellijplugin.e2e.harness
 
+import com.intellij.tools.ide.util.common.logError
 import org.junit.jupiter.api.TestInfo
 import java.nio.file.Path
+import java.time.Instant
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 object E2eConfig {
+    /** [ConfluentIde]'s wait for the IDE to close, before [timeout] scales it. */
+    val CLOSE_IDE_TIMEOUT = 1.minutes
+
+    /** [ConfluentIde]'s wait for the IDE's error reports after that, before [timeout] scales it. */
+    val ERROR_REPORTS_TIMEOUT = 2.minutes
+
+    private const val DEADLINE = "E2E_DEADLINE_EPOCH"
+    // the secret scan reads every artifact, heap dumps included
+    private val SCAN_MARGIN = 1.minutes
+    // below this the IDE barely finishes starting, so the test could only time out
+    private val MIN_RUN = 2.minutes
+
     /** The IDE version under test, set by Gradle from `testUi/ide.properties`. */
     val ideVersion: String
         get() = checkNotNull(System.getProperty("e2e.ide.version")?.takeIf { it.isNotBlank() }) {
@@ -14,6 +30,27 @@ object E2eConfig {
     /** Scales [base] for slower CI agents. */
     fun timeout(base: Duration, env: Map<String, String> = System.getenv()): Duration =
         if (isCi(env)) base * 2 else base
+
+    /**
+     * [budget] capped so [what] ends before `E2E_DEADLINE_EPOCH` (set by the CI job), leaving time to close the
+     * IDE and scan its artifacts; Semaphore killing the job would lose both.
+     */
+    fun capAtDeadline(
+        budget: Duration,
+        what: String,
+        env: Map<String, String> = System.getenv(),
+        now: Instant = Instant.now(),
+    ): Duration {
+        val deadline = env[DEADLINE]?.takeIf { it.isNotBlank() } ?: return budget
+        val epoch = checkNotNull(deadline.toLongOrNull()) { "$DEADLINE is not epoch seconds: $deadline" }
+        val left = (epoch - now.epochSecond).coerceAtLeast(0).seconds
+        val reserve = timeout(CLOSE_IDE_TIMEOUT + ERROR_REPORTS_TIMEOUT, env) + SCAN_MARGIN
+        check(left - reserve >= MIN_RUN) { "the CI job has ${left.inWholeSeconds}s left, too little to start $what" }
+        if (left - reserve >= budget) return budget
+        // Starter's own timeout error won't say why the run was cut short
+        logError("[e2e] the CI job's deadline cuts $what to ${(left - reserve).inWholeSeconds}s")
+        return left - reserve
+    }
 
     /**
      * Why an IDE must not launch here, or null if it may. Driver clicks with the real mouse and screenshots

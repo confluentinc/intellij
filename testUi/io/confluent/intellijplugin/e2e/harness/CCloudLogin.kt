@@ -38,11 +38,12 @@ object CCloudLogin {
     fun installBrowser(): Unit = browserInstalled
 
     private val browserInstalled: Unit by lazy {
+        val timeout = E2eConfig.capAtDeadline(INSTALL_TIMEOUT, "the Chromium install")
         val install = Driver.ensureDriverInstalled(emptyMap(), false).createProcessBuilder()
             .apply { command() += listOf("install", "--only-shell", "chromium") }
             .inheritIO()
             .start()
-        if (!install.waitFor(INSTALL_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS)) {
+        if (!install.waitFor(timeout.inWholeSeconds, TimeUnit.SECONDS)) {
             install.destroyForcibly()
             error("Chromium install timed out")
         }
@@ -76,11 +77,9 @@ object CCloudLogin {
         val heading = step("wait for the IDE's callback page") {
             val outcome = page.locator("h1", Page.LocatorOptions().setHasText(COMPLETE))
                 .or(page.locator("h1", Page.LocatorOptions().setHasText(FAILED)))
-            outcome.waitFor(
-                Locator.WaitForOptions()
-                    .setState(WaitForSelectorState.VISIBLE)
-                    .setTimeout(E2eConfig.timeout(CALLBACK_TIMEOUT).millis),
-            )
+            // the IDE serving the callback stops at the deadline, so waiting past it is pointless
+            val timeout = E2eConfig.capAtDeadline(E2eConfig.timeout(CALLBACK_TIMEOUT), "the callback wait")
+            outcome.waitFor(Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE).setTimeout(timeout.millis))
             outcome.first().textContent().orEmpty().trim()
         }
         if (heading != COMPLETE) throw AssertionError("the IDE's callback page says \"$heading\"; see $SCREENSHOT")
