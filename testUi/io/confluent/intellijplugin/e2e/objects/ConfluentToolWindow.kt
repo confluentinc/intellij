@@ -1,13 +1,29 @@
 package io.confluent.intellijplugin.e2e.objects
 
 import com.intellij.driver.client.Driver
+import com.intellij.driver.sdk.replaceIdeBrowser
 import com.intellij.driver.sdk.ui.components.UiComponent
 import com.intellij.driver.sdk.ui.components.common.IdeaFrameUI
 import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.components.common.toolwindows.StripeButtonUi
 import com.intellij.driver.sdk.ui.components.elements.JComboBoxUiComponent
+import com.intellij.driver.sdk.ui.components.elements.JTreeUiComponent
 import com.intellij.driver.sdk.ui.components.elements.comboBox
+import com.intellij.driver.sdk.ui.components.elements.tree
+import com.intellij.driver.sdk.ui.notPresent
+import com.intellij.driver.sdk.ui.present
+import com.intellij.driver.sdk.ui.shouldBe
+import com.intellij.driver.sdk.waitFor
+import com.intellij.driver.sdk.waitNotNull
+import io.confluent.intellijplugin.e2e.harness.CCloudLogin
+import io.confluent.intellijplugin.e2e.harness.CCloudUser
+import io.confluent.intellijplugin.e2e.harness.E2eConfig
+import io.confluent.intellijplugin.e2e.harness.isNewSignInUrl
+import org.junit.jupiter.api.Assertions.assertFalse
+import java.nio.file.Path
 import javax.swing.JButton
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** The Confluent tool window: its stripe button, the Confluent Cloud sign-in panel, and the signed-in view. */
 class ConfluentToolWindow(private val driver: Driver) {
@@ -34,11 +50,65 @@ class ConfluentToolWindow(private val driver: Driver) {
 
     fun environmentNames(): List<String> = environmentCombo().listValues()
 
+    fun selectEnvironment(name: String) = environmentCombo().selectItem(name)
+
     /** The environment names, or null while the selector isn't shown; doesn't wait for it to appear. */
     fun environmentNamesIfShown(): List<String>? = environmentCombo().takeIf { it.present() }?.listValues()
 
     /** The error panel the signed-in view shows when loading CCloud resources fails. */
     fun connectionProblem(): UiComponent = frame { x { contains(byVisibleText(CONNECTION_PROBLEM)) } }
+
+    /**
+     * Opens the tool window, signs [user] in through the CCloud page in headless Chromium, and waits for the
+     * environment list. Fails on "Connection problem." at once, since that panel stays until the next refresh.
+     */
+    fun signIn(user: CCloudUser, reportsDir: Path) {
+        val wait = E2eConfig.timeout(30.seconds)
+        stripeButton().shouldBe("Confluent stripe button shown", present, wait)
+        openViaStripe()
+        signInButton().shouldBe("Sign in button shown", present, wait)
+        // the plugin opens the sign-in page through this instead of a real browser
+        val browser = driver.replaceIdeBrowser()
+        val before = browser.getLatestUrl()
+
+        signInButton().click()
+        // the query string carries OAuth state, so a failure reports only the URL's path
+        var lastUrl: String? = null
+        val url = waitNotNull(
+            "the plugin opened the CCloud sign-in page",
+            timeout = wait,
+            errorMessage = { "last URL opened: ${lastUrl?.substringBefore('?')}" },
+        ) {
+            browser.getLatestUrl()?.also { lastUrl = it }?.takeIf { isNewSignInUrl(before, it) }
+        }
+        CCloudLogin.signIn(url, user, reportsDir)
+
+        signInTitle().shouldBe("sign-in panel gone after signing in", notPresent, wait)
+        var lastNames: List<String>? = null
+        waitFor(
+            "environments listed or a connection problem shown",
+            timeout = E2eConfig.timeout(5.minutes),
+            errorMessage = { "Environment list last showed: ${lastNames ?: "no list"}" },
+        ) {
+            lastNames = environmentNamesIfShown()
+            connectionProblem().present() || !lastNames.isNullOrEmpty()
+        }
+        assertFalse(connectionProblem().present(), "the tool window showed \"Connection problem.\" after signing in")
+    }
+
+    /** The selected environment's clusters and their topics; the signed-in view has no environment node. */
+    fun resourceTree(): JTreeUiComponent = frame { tree("//div[@class='$RESOURCE_TREE']") }
+
+    /** Expands the cluster whose node starts with [cluster]; the node also shows its cloud and region. */
+    fun expandCluster(cluster: String) = resourceTree().expandPath(cluster, fullMatch = false)
+
+    fun topicListed(cluster: String, topic: String): Boolean =
+        resourceTree().collectExpandedPathsAsStrings().any { it.startsWith(cluster) && it.endsWith("/$topic") }
+
+    fun selectTopic(cluster: String, topic: String) = resourceTree().clickPath(cluster, topic, fullMatch = false)
+
+    /** The toolbar's Consumer action, which opens a Consumer editor for the selected topic. */
+    fun consumerButton(): UiComponent = frame { x("//div[@myaction='$CONSUMER_ACTION']") }
 
     private fun <T> frame(block: IdeaFrameUI.() -> T): T = driver.ideFrame().block()
 
@@ -50,5 +120,9 @@ class ConfluentToolWindow(private val driver: Driver) {
         const val ENVIRONMENT_LABEL = "Environment:"
         const val COMBO_BOX = "com.intellij.openapi.ui.ComboBox"
         const val CONNECTION_PROBLEM = "Connection problem."
+        const val RESOURCE_TREE = "ProjectViewTree"
+        // the action's text and description, as Driver names an action button
+        const val CONSUMER_ACTION =
+            "Consumer (Configure and launch a Consumer to subscribe to topics and process messages from the Kafka cluster)"
     }
 }
