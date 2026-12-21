@@ -53,10 +53,10 @@ class ConfluentToolWindow(private val driver: Driver) {
     fun selectEnvironment(name: String) = environmentCombo().selectItem(name)
 
     /** The environment names, or null while the selector isn't shown; doesn't wait for it to appear. */
-    fun environmentNamesIfShown(): List<String>? = environmentCombo().takeIf { it.present() }?.listValues()
+    private fun environmentNamesIfShown(): List<String>? = environmentCombo().takeIf { it.present() }?.listValues()
 
     /** The error panel the signed-in view shows when loading CCloud resources fails. */
-    fun connectionProblem(): UiComponent = frame { x { contains(byVisibleText(CONNECTION_PROBLEM)) } }
+    private fun connectionProblem(): UiComponent = frame { x { contains(byVisibleText(CONNECTION_PROBLEM)) } }
 
     /**
      * Opens the tool window, signs [user] in through the CCloud page in headless Chromium, and waits for the
@@ -96,14 +96,22 @@ class ConfluentToolWindow(private val driver: Driver) {
         assertFalse(connectionProblem().present(), "the tool window showed \"Connection problem.\" after signing in")
     }
 
-    /** The selected environment's clusters and their topics; the signed-in view has no environment node. */
-    fun resourceTree(): JTreeUiComponent = frame { tree("//div[@class='$RESOURCE_TREE']") }
+    /**
+     * The selected environment's clusters and their topics; the signed-in view has no environment node. Found by its
+     * panel, since the Project view's tree has the same class.
+     */
+    fun resourceTree(): JTreeUiComponent = frame {
+        x { componentWithChild(byType(TOOL_WINDOW_DECORATOR), byVisibleText(ENVIRONMENT_LABEL)) }
+            .tree("//div[@class='$RESOURCE_TREE']")
+    }
 
     /** Expands the cluster whose node starts with [cluster]; the node also shows its cloud and region. */
     fun expandCluster(cluster: String) = resourceTree().expandPath(cluster, fullMatch = false)
 
-    fun topicListed(cluster: String, topic: String): Boolean =
-        resourceTree().collectExpandedPathsAsStrings().any { it.startsWith(cluster) && it.endsWith("/$topic") }
+    // the cluster node reads "<name> <cloud> / <region>", so the name must end at a space or a separator
+    fun topicListed(cluster: String, topic: String): Boolean = resourceTree().collectExpandedPathsAsStrings().any {
+        (it.startsWith("$cluster ") || it.startsWith("$cluster/")) && it.endsWith("/$topic")
+    }
 
     fun selectTopic(cluster: String, topic: String) = resourceTree().clickPath(cluster, topic, fullMatch = false)
 

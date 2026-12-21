@@ -3,17 +3,17 @@ package io.confluent.intellijplugin.e2e.harness
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.net.URI
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** A local stand-in for the CCloud Kafka REST API that serves fixtures and records each request. */
 class FakeKafkaRest : AutoCloseable {
     class Request(val method: String, val path: String, val authorization: String?, val body: String)
 
-    private class Reply(val status: Int, val fixture: String?)
+    private class Reply(val status: Int, val body: ByteArray)
 
-    val requests: MutableList<Request> = CopyOnWriteArrayList()
-    private val replies = mutableMapOf<String, ConcurrentLinkedQueue<Reply>>()
+    private val recorded = CopyOnWriteArrayList<Request>()
+    val requests: List<Request> get() = recorded
+    private val replies = mutableMapOf<String, ArrayDeque<Reply>>()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
 
     val baseUrl: URI get() = URI("http://127.0.0.1:${server.address.port}")
@@ -23,11 +23,12 @@ class FakeKafkaRest : AutoCloseable {
             exchange.use {
                 val method = it.requestMethod
                 val path = it.requestURI.path
-                requests += Request(method, path, it.requestHeaders.getFirst("Authorization"), it.requestBody.readAllBytes().decodeToString())
-                val queue = synchronized(replies) { replies["$method $path"] }
+                recorded += Request(method, path, it.requestHeaders.getFirst("Authorization"), it.requestBody.readAllBytes().decodeToString())
                 // the last reply repeats, so a polled endpoint keeps answering
-                val reply = queue?.let { q -> if (q.size > 1) q.poll() else q.peek() } ?: Reply(500, null)
-                val bytes = reply.fixture?.let(::fixture) ?: ByteArray(0)
+                val reply = synchronized(replies) {
+                    replies["$method $path"]?.let { q -> if (q.size > 1) q.removeFirst() else q.first() }
+                } ?: Reply(500, ByteArray(0))
+                val bytes = reply.body
                 it.sendResponseHeaders(reply.status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
                 if (bytes.isNotEmpty()) it.responseBody.write(bytes)
             }
@@ -37,8 +38,11 @@ class FakeKafkaRest : AutoCloseable {
 
     /** Queues replies for [method] [path], served in order; the last one repeats. */
     fun on(method: String, path: String, vararg replies: Pair<Int, String?>): FakeKafkaRest {
+        require(replies.isNotEmpty()) { "no replies for $method $path" }
+        // loaded here, so a misspelled fixture fails this call rather than the server thread
+        val loaded = replies.map { (status, fixture) -> Reply(status, fixture?.let(::fixture) ?: ByteArray(0)) }
         synchronized(this.replies) {
-            this.replies.getOrPut("$method $path") { ConcurrentLinkedQueue() } += replies.map { Reply(it.first, it.second) }
+            this.replies.getOrPut("$method $path") { ArrayDeque() } += loaded
         }
         return this
     }

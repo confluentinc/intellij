@@ -10,15 +10,7 @@ import com.intellij.driver.sdk.ui.components.elements.comboBox
 import com.intellij.driver.sdk.ui.components.elements.table
 
 /** One row of the Consumer editor's results table; an "Error" key marks the plugin's error rows. */
-class ConsumerRow(
-    val topic: String,
-    val key: String,
-    val value: String,
-    val partition: String,
-    val offset: String,
-) {
-    override fun toString() = "ConsumerRow(topic=$topic, key=$key, value=$value, partition=$partition, offset=$offset)"
-}
+data class ConsumerRow(val topic: String, val key: String, val value: String, val partition: String, val offset: String)
 
 /** The Consumer editor the tool window's Consumer action opens. */
 class ConsumerEditor(private val driver: Driver) {

@@ -77,4 +77,11 @@ class TestTopicNameTest {
 
         assertFalse(TestTopicName.isStale("orders", now))
     }
+
+    @Test
+    fun `should not read a timestamp past Instant's range as a creation time`() {
+        val createdAt = TestTopicName.createdAt("e2e-intellij-99999999999999999-deadbeef")
+
+        assertNull(createdAt)
+    }
 }

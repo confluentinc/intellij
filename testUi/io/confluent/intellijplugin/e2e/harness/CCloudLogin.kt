@@ -12,8 +12,11 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** How the sign-in ended: the IDE's callback page said so, or the sign-in page refused the password. */
-internal enum class SignInOutcome { COMPLETE, FAILED, REFUSED }
+/**
+ * How the sign-in ended: the IDE's callback page said so, the sign-in page refused the email or password, or what
+ * showed was gone before it could be read.
+ */
+internal enum class SignInOutcome { COMPLETE, FAILED, REFUSED, UNREADABLE }
 
 /**
  * Completes the CCloud sign-in page in headless Chromium. Playwright's errors quote the values a step typed,
@@ -56,8 +59,8 @@ object CCloudLogin {
     }
 
     /**
-     * Signs [user] in at [authorizeUrl]; on failure saves a masked screenshot in [reportsDir]. After a refused
-     * password, later calls in this JVM fail without trying.
+     * Signs [user] in at [authorizeUrl]; on failure saves a masked screenshot in [reportsDir]. After a refusal,
+     * later calls in this JVM fail without trying.
      */
     fun signIn(authorizeUrl: String, user: CCloudUser, reportsDir: Path) {
         RejectedLogin.checkNotRejected()
@@ -68,7 +71,7 @@ object CCloudLogin {
                     try {
                         completeSignIn(page, authorizeUrl, user)
                     } catch (e: AssertionError) {
-                        saveScreenshot(page, reportsDir)?.let(e::addSuppressed)
+                        saveScreenshot(page, user, reportsDir)?.let(e::addSuppressed)
                         throw e
                     }
                 }
@@ -95,22 +98,30 @@ object CCloudLogin {
             SignInOutcome.FAILED -> throw AssertionError("the IDE's callback page says \"$FAILED\"; see $SCREENSHOT")
             SignInOutcome.REFUSED -> {
                 RejectedLogin.record()
-                throw AssertionError("the CCloud sign-in page refused the test user's password; see $SCREENSHOT")
+                throw AssertionError("the CCloud sign-in page refused the test user's email or password; see $SCREENSHOT")
+            }
+            SignInOutcome.UNREADABLE -> {
+                // it may have been the refusal, and retrying a refused password risks locking the account
+                RejectedLogin.record()
+                throw AssertionError("the sign-in outcome was gone before it could be read; see $SCREENSHOT")
             }
         }
     }
 
     /** Waits for the callback page's heading or the sign-in page's refusal, whichever shows first. */
     internal fun awaitOutcome(page: Page, timeout: Duration): SignInOutcome {
-        val complete = page.locator("h1", Page.LocatorOptions().setHasText(COMPLETE))
-        val failed = page.locator("h1", Page.LocatorOptions().setHasText(FAILED))
-        val refused = page.getByText(REFUSED)
+        // a hidden match, such as a pre-rendered alert, would otherwise hold the wait until it times out
+        val visible = Locator.FilterOptions().setVisible(true)
+        val complete = page.locator("h1", Page.LocatorOptions().setHasText(COMPLETE)).filter(visible)
+        val failed = page.locator("h1", Page.LocatorOptions().setHasText(FAILED)).filter(visible)
+        val refused = page.getByText(REFUSED).filter(visible)
         complete.or(failed).or(refused).first()
             .waitFor(Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE).setTimeout(timeout.millis))
         return when {
-            complete.isVisible -> SignInOutcome.COMPLETE
-            refused.first().isVisible -> SignInOutcome.REFUSED
-            else -> SignInOutcome.FAILED
+            refused.count() > 0 -> SignInOutcome.REFUSED
+            complete.count() > 0 -> SignInOutcome.COMPLETE
+            failed.count() > 0 -> SignInOutcome.FAILED
+            else -> SignInOutcome.UNREADABLE
         }
     }
 
@@ -122,15 +133,19 @@ object CCloudLogin {
             throw AssertionError("CCloud login failed at step '$name' (${e.javaClass.simpleName}); see $SCREENSHOT")
         }
 
-    // masks both inputs, since the email field may still hold the address; returns a value-free failure
-    private fun saveScreenshot(page: Page, reportsDir: Path): Throwable? = runCatching {
+    // returns a value-free failure
+    private fun saveScreenshot(page: Page, user: CCloudUser, reportsDir: Path): Throwable? = runCatching {
         page.screenshot(
             Page.ScreenshotOptions()
                 .setPath(reportsDir.resolve(SCREENSHOT))
                 .setFullPage(true)
-                .setMask(listOf(page.locator("[name=email]"), page.locator("[name=password]"))),
+                .setMask(screenshotMask(page, user)),
         )
     }.exceptionOrNull()?.let { AssertionError("could not save $SCREENSHOT: ${it.javaClass.simpleName}") }
+
+    // both inputs, since the email field may still hold the address, and the email where the page shows it as text
+    internal fun screenshotMask(page: Page, user: CCloudUser): List<Locator> =
+        listOf(page.locator("[name=email]"), page.locator("[name=password]"), page.getByText(user.username))
 
     private val Duration.millis: Double get() = inWholeMilliseconds.toDouble()
 }
