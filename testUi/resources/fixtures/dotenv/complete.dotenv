@@ -1,0 +1,4 @@
+# sentinel values only; never real credentials
+E2E_USERNAME=sentinel-user@example.com
+
+E2E_PASSWORD="SENTINEL-pass=with#chars"

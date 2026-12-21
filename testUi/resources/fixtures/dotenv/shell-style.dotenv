@@ -1,0 +1,3 @@
+# shell-style lines, sentinel values only
+export E2E_USERNAME=sentinel-user@example.com
+E2E_PASSWORD=SENTINEL-a=b#c

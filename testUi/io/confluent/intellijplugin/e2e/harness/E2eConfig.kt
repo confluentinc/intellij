@@ -1,5 +1,6 @@
 package io.confluent.intellijplugin.e2e.harness
 
+import org.junit.jupiter.api.TestInfo
 import java.nio.file.Path
 import kotlin.time.Duration
 
@@ -29,10 +30,13 @@ object E2eConfig {
                 "which runs them in a container"
     }
 
+    /** `<Class>.<method>`: names the test's IDE context and its reports dir. */
+    fun testName(testInfo: TestInfo): String = "${testInfo.testClass.get().simpleName}.${testInfo.testMethod.get().name}"
+
     fun reportsDir(testName: String): Path =
         Path.of("build", "reports", "e2e").toAbsolutePath()
             .resolve(testName.replace(Regex("[^A-Za-z0-9._-]"), "_"))
 
     // some tools export CI=false
-    private fun isCi(env: Map<String, String>): Boolean = env["CI"]?.lowercase() in setOf("true", "1")
+    internal fun isCi(env: Map<String, String>): Boolean = env["CI"]?.lowercase() in setOf("true", "1")
 }
