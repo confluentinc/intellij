@@ -29,7 +29,7 @@ class CCloudSignInTest {
         CCloudLogin.installBrowser()
         val reportsDir = E2eConfig.reportsDir(E2eConfig.testName(testInfo))
 
-        ConfluentIde.run(testInfo, runTimeout = 12.minutes) {
+        ConfluentIde.run(testInfo, runTimeout = 8.minutes) {
             val toolWindow = ConfluentToolWindow(this)
             val wait = E2eConfig.timeout(30.seconds)
             toolWindow.stripeButton().shouldBe("Confluent stripe button shown", present, wait)

@@ -67,6 +67,10 @@ blocks:
           value: "true"
       prologue:
         commands:
+          # each IDE run, teardown included, ends by this time (E2eConfig.capAtDeadline), leaving 5 minutes of
+          # the 45-minute execution_time_limit below for the epilogue; change them together. A queue wait before
+          # the job starts only makes the deadline earlier
+          - export E2E_DEADLINE_EPOCH=$(( ${SEMAPHORE_JOB_CREATION_TIME:?} + 40 * 60 ))
           # the IDE under test needs no telemetry keys, so keep its test runs out of Sentry and Segment
           - unset SENTRY_DSN SEGMENT_WRITE_KEY SENTRY_AUTH_TOKEN
           # the CCloud UI tests' credentials; fetched for this block only

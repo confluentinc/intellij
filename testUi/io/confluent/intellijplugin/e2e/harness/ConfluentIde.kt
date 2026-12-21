@@ -43,12 +43,14 @@ object ConfluentIde {
     @OptIn(ExperimentalPathApi::class)
     fun run(
         testInfo: TestInfo,
-        runTimeout: Duration = 15.minutes,
+        runTimeout: Duration = 6.minutes,
         block: Driver.() -> Unit,
     ) {
         E2eConfig.desktopRunProblem()?.let { error(it) }
         val testName = E2eConfig.testName(testInfo)
         val reportsDir = E2eConfig.reportsDir(testName).also { it.deleteRecursively() }
+        // cleared by the secret scan at the end; a run killed before then keeps its artifacts out of CI
+        SecretScan.markPending(reportsDir)
         val collector = ArtifactCollector(reportsDir)
         val zip = PluginZip.resolve()
         val expectedVersion = PluginZip.version(zip)
@@ -68,9 +70,11 @@ object ConfluentIde {
 
         E2eCiServer.start(collector)
         val outcome = runCatching {
-            val ide = context.runIdeWithDriver(runTimeout = E2eConfig.timeout(runTimeout))
+            // after newContext, which can spend minutes downloading the IDE
+            val budget = E2eConfig.capAtDeadline(E2eConfig.timeout(runTimeout), "the IDE for $testName")
+            val ide = context.runIdeWithDriver(runTimeout = budget)
             try {
-                ide.useDriverAndCloseIde(closeIdeTimeout = E2eConfig.timeout(1.minutes)) {
+                ide.useDriverAndCloseIde(closeIdeTimeout = E2eConfig.timeout(E2eConfig.CLOSE_IDE_TIMEOUT)) {
                     waitForIndicators(E2eConfig.timeout(5.minutes))
                     checkPluginUnderTest(expectedVersion)
                     block()
@@ -88,7 +92,7 @@ object ConfluentIde {
 
     // a forced kill after a hung exit skips Starter's own wait for the IDE's error reports and logs
     private fun awaitErrorReports(ide: BackgroundRun) {
-        runBlocking { withTimeoutOrNull(E2eConfig.timeout(2.minutes)) { ide.startResult.join() } }
+        runBlocking { withTimeoutOrNull(E2eConfig.timeout(E2eConfig.ERROR_REPORTS_TIMEOUT)) { ide.startResult.join() } }
             ?: logError("[e2e] the IDE's error reports and logs did not arrive; plugin errors may be missing")
     }
 

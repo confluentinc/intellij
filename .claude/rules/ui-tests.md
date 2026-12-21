@@ -21,6 +21,10 @@ in the `/intellij-ui-tests` skill; this file is what every test must follow.
   page object under `e2e/objects/`, never inline in the test.
 - **Wrap the body in `ConfluentIde.run(testInfo) { ... }`.** It checks the plugin loaded from the zip, saves
   the artifacts, and fails the test on plugin errors. Don't launch Starter directly.
+- **Keep the default `runTimeout` unless the test needs more.** `ConfluentIde.run` gives the IDE 6 minutes
+  (doubled on CI). On CI it also cuts the run short so the test, its teardown, and the secret scan end before
+  the job's time limit, which every test in the job shares; a longer `runTimeout` takes time from the tests
+  after it.
 - **Pass a scaled timeout to every wait:** `shouldBe("message", present, E2eConfig.timeout(30.seconds))`, and
   the same for `waitNotNull`/`waitFor`. The defaults (15 s, 5 s) aren't doubled for CI.
 - **Assert the negative first.** Check `notPresent` before the action, so the test proves the action caused
@@ -42,7 +46,7 @@ The CCloud test user, its org, and the org's API rate limits are shared with oth
   plugin's `CCloudRestClient` already retries rate-limited requests, and a run that is still rate-limited fails.
 - **Credentials come from `E2eCredentials`**, read before `ConfluentIde.run`, which then scans the test's
   artifacts for every secret it loaded. The username may appear in artifacts; no other secret may. The scan
-  covers `build/reports/e2e` only, not stdout or the JUnit XML, so never print a credential.
+  doesn't cover the Gradle console (the job log), which echoes each test's stderr, so never print a credential.
 - **Drive the login page only through `CCloudLogin`, with each page action inside its `step`.** `step` turns a
   Playwright error into one that names the step and holds no value, because Playwright's own messages quote
   what was typed. Never rethrow or log a Playwright exception, and don't turn on Playwright tracing or video.
