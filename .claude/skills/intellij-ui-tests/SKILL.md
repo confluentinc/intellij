@@ -125,6 +125,17 @@ logs-*/
 - `missing E2E credentials: ...` on CI means `scripts/get-e2e-secrets.sh` exported nothing; its own error line in
   the prologue names the Vault field. `CCloud login failed at step '<name>' (<class>)` names the login-page step
   and Playwright's error class (`TimeoutError`: the page never showed that field); read `login-failure.png`. The error carries no cause, so the page's own message is only in the screenshot.
+- `the CCloud sign-in page refused the test user's password`: the password in Vault (or `.env`) is wrong, or the
+  account is locked. Later CCloud tests in the same run then fail with `an earlier test's CCloud sign-in was
+  refused`, without trying, so they don't add to the lockout count. Fix the secret before rerunning.
+- `Kafka REST <step> failed: HTTP <status>` comes from the test JVM's own topic calls, before or after the IDE.
+  401: the Kafka API key is wrong or belongs to another cluster than `cluster.id` in `ccloud.properties`. 403: the
+  key lacks an ACL (see CONTRIBUTING.md, "CCloud tests"). `the cluster <id> holds <n> topics`: delete stray topics
+  so the tool window, which lists at most 100, still shows the test's.
+- `topic <name> not listed under <cluster>`: the topic exists, but the tree doesn't show it under the cluster
+  named in `ccloud.properties`. Check that `cluster.name` and `cluster.id` name the same cluster.
+- `[e2e] could not delete topic <name>` doesn't fail the test. The next run's sweep deletes the topic once it's a
+  day old.
 
 **Harmless noise** (in every passing run, local and CI, CCloud tests included, on IDE 2026.3.1; re-check this
 list whenever `testUi/ide.properties` changes):

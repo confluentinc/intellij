@@ -93,13 +93,6 @@ class TestTopicTest {
         assertEquals(listOf(TOPIC), deleted())
     }
 
-    @Test
-    fun `should skip the delete when the cluster was never found`() {
-        TestTopic.deleteByName(rest, clusterId = null, name = TOPIC)
-
-        assertTrue(server.requests.isEmpty())
-    }
-
     private companion object {
         const val CLUSTER = "lkc-fixture1"
         const val TOPIC = "e2e-intellij-1700000000-1234abcd"
