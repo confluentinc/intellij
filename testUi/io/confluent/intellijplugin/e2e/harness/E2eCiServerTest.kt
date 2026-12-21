@@ -10,6 +10,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.io.path.exists
 import kotlin.io.path.writeText
 
@@ -92,4 +96,21 @@ class E2eCiServerTest {
 
     private fun stack(name: String): String =
         javaClass.getResourceAsStream("/fixtures/stacks/$name")!!.bufferedReader().readText()
+
+    @Test
+    fun `should wait for an artifact copy in progress before finishing`() {
+        val copying = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        E2eCiServer.start { _, _ -> copying.countDown(); release.await(); null }
+        val publisher = thread { E2eCiServer.publishArtifact(Path.of("idea.log"), "", "idea.log") }
+        copying.await()
+
+        val finish = CompletableFuture.supplyAsync { E2eCiServer.finish() }
+        val finishedDuringCopy = runCatching { finish.get(300, TimeUnit.MILLISECONDS) }.isSuccess
+        release.countDown()
+        publisher.join()
+        finish.get()
+
+        assertFalse(finishedDuringCopy)
+    }
 }

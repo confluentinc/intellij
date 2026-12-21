@@ -17,8 +17,10 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 object E2eCiServer : CIServer by NoCIServer {
     @Volatile
-    private var collector: ArtifactCollector? = null
+    private var publisher: ((Path, String) -> String?)? = null
     private val pluginFailures = CopyOnWriteArrayList<String>()
+    // held for a whole copy, so finish(), and the secret scan after it, wait for a copy in progress
+    private val publishing = Any()
 
     /** Makes Starter report to this server instead of its default, which only logs. */
     fun install() {
@@ -28,29 +30,35 @@ object E2eCiServer : CIServer by NoCIServer {
         }
     }
 
-    fun start(collector: ArtifactCollector) {
-        check(this.collector == null) { "the previous e2e test did not finish" }
+    fun start(collector: ArtifactCollector) = start(collector::publish)
+
+    /** Starts a test whose artifacts go to [publish], which returns what it couldn't copy, or null. */
+    internal fun start(publish: (Path, String) -> String?) {
+        check(publisher == null) { "the previous e2e test did not finish" }
         pluginFailures.clear()
-        this.collector = collector
+        publisher = publish
     }
 
     /** Ends the current test and returns the plugin failures the IDE reported during it. */
     fun finish(): List<String> {
-        collector = null
+        synchronized(publishing) { publisher = null }
         return pluginFailures.toList()
     }
 
     // artifactPath is Starter's per-test folder; the collector's dir is already per test, so it's dropped
     override fun publishArtifact(source: Path, artifactPath: String, artifactName: String) {
-        val current = collector ?: return logError("[e2e] artifact published after the test ended, not copied: $source")
-        current.publish(source, artifactName)?.let { logError("[e2e] $it") }
+        val problem = synchronized(publishing) {
+            val current = publisher ?: return logError("[e2e] artifact published after the test ended, not copied: $source")
+            current(source, artifactName)
+        }
+        problem?.let { logError("[e2e] $it") }
     }
 
     // Starter passes the IDE's error message as testName and its stack trace as details
     override fun reportTestFailure(testName: String, message: String, details: String, linkToLogs: String?) {
         val report = "$testName\n$details"
         when {
-            collector == null -> logError("[e2e] IDE error reported after the test ended:\n$report")
+            publisher == null -> logError("[e2e] IDE error reported after the test ended:\n$report")
             PluginExceptionFilter.isPluginFailure(details) -> pluginFailures += report
             else -> logError("[e2e] IDE error, not failing the test:\n${report.lines().take(6).joinToString("\n")}")
         }

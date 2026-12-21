@@ -13,6 +13,7 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.isReadable
 import kotlin.io.path.isWritable
+import kotlin.io.path.readText
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 
@@ -53,9 +54,9 @@ class SecretScanTest {
     fun `should return no leak when the directory was never created`(@TempDir dir: Path) {
         val missing = dir.resolve("never-created")
 
-        val failure = SecretScan.leakFailure(missing, listOf(secret))
+        val outcome = SecretScan.checkArtifacts(missing, listOf(secret), failure = null)
 
-        assertNull(failure)
+        assertNull(outcome)
     }
 
     @Test
@@ -82,44 +83,12 @@ class SecretScanTest {
         dir.resolve("idea.log").writeText("password=$secret")
         dir.resolve("clean.txt").writeText("fine")
 
-        val failure = SecretScan.leakFailure(dir, listOf(secret))
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), failure = null)
 
-        assertEquals("secret value found in test artifacts, files deleted: idea.log", failure?.message)
-        assertFalse(failure!!.stackTraceToString().contains(secret))
+        assertEquals("secret value found in test artifacts, files deleted: idea.log", outcome?.message)
+        assertFalse(outcome!!.stackTraceToString().contains(secret))
         assertFalse(dir.resolve("idea.log").exists())
         assertTrue(dir.resolve("clean.txt").exists())
-    }
-
-    @Test
-    fun `should leave no marker when every leaked file was deleted`(@TempDir dir: Path) {
-        dir.resolve("idea.log").writeText("password=$secret")
-
-        SecretScan.leakFailure(dir, listOf(secret))
-
-        assertFalse(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
-    }
-
-    @Test
-    fun `should mark the dir for the upload to skip when a leaked file cannot be deleted`(@TempDir dir: Path) {
-        val sub = dir.resolve("logs").createDirectories()
-        sub.resolve("idea.log").writeText("password=$secret")
-        sub.toFile().setWritable(false)
-        assumeFalse(sub.isWritable(), "root deletes from every directory")
-
-        val failure = SecretScan.leakFailure(dir, listOf(secret))
-
-        sub.toFile().setWritable(true)
-        assertTrue(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
-        assertEquals(1, failure!!.suppressed.size)
-    }
-
-    @Test
-    fun `should report no leak for clean artifacts`(@TempDir dir: Path) {
-        dir.resolve("clean.txt").writeText("fine")
-
-        val failure = SecretScan.leakFailure(dir, listOf(secret))
-
-        assertNull(failure)
     }
 
     @Test
@@ -148,8 +117,45 @@ class SecretScanTest {
     }
 
     @Test
-    fun `should mark the dir for the upload to skip when an unscanned dir cannot be deleted`(@TempDir dir: Path) {
-        val reports = dir.resolve("reports").createDirectories()
+    fun `should clear the pending marker when the scan finds nothing`(@TempDir dir: Path) {
+        SecretScan.markPending(dir)
+        dir.resolve("clean.txt").writeText("fine")
+
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), failure = null)
+
+        assertNull(outcome)
+        assertFalse(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
+    }
+
+    @Test
+    fun `should clear the pending marker when every leaked file was deleted`(@TempDir dir: Path) {
+        SecretScan.markPending(dir)
+        dir.resolve("idea.log").writeText("password=$secret")
+
+        SecretScan.checkArtifacts(dir, listOf(secret), failure = null)
+
+        assertFalse(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
+    }
+
+    @Test
+    fun `should keep the pending marker when a leaked file cannot be deleted`(@TempDir dir: Path) {
+        SecretScan.markPending(dir)
+        val sub = dir.resolve("logs").createDirectories()
+        sub.resolve("idea.log").writeText("password=$secret")
+        sub.toFile().setWritable(false)
+        assumeFalse(sub.isWritable(), "root deletes from every directory")
+
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), failure = null)
+
+        sub.toFile().setWritable(true)
+        assertTrue(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
+        assertEquals(1, outcome!!.suppressed.size)
+    }
+
+    @Test
+    fun `should keep the pending marker when the dir cannot be scanned`(@TempDir dir: Path) {
+        val reports = dir.resolve("reports")
+        SecretScan.markPending(reports)
         val sub = reports.resolve("sub").createDirectories().apply { toFile().setReadable(false) }
         assumeFalse(sub.isReadable(), "root reads every directory")
 
@@ -161,12 +167,65 @@ class SecretScanTest {
     }
 
     @Test
-    fun `should return the test failure unchanged when nothing leaked`(@TempDir dir: Path) {
+    fun `should keep a pending marker that already exists`(@TempDir dir: Path) {
+        SecretScan.markPending(dir)
+
+        SecretScan.markPending(dir)
+
+        assertTrue(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
+    }
+
+    @Test
+    fun `should return the test failure unchanged and clear the marker when nothing leaked`(@TempDir dir: Path) {
+        SecretScan.markPending(dir)
         dir.resolve("clean.txt").writeText("fine")
         val testFailure = IllegalStateException("the real failure")
 
         val outcome = SecretScan.checkArtifacts(dir, listOf(secret), testFailure)
 
         assertSame(testFailure, outcome)
+        assertFalse(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
+    }
+
+    @Test
+    fun `should withhold a test failure whose text holds a secret`(@TempDir dir: Path) {
+        val cause = IllegalArgumentException("typed $secret")
+        val testFailure = IllegalStateException("the real failure").apply { addSuppressed(cause) }
+
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), testFailure)
+
+        assertTrue(outcome is AssertionError, "got $outcome")
+        assertTrue(outcome!!.message!!.contains("IllegalStateException"), outcome.message)
+        assertFalse(outcome.stackTraceToString().contains(secret))
+    }
+
+    @Test
+    fun `should attach a marker it cannot clear to the test failure`(@TempDir dir: Path) {
+        SecretScan.markPending(dir)
+        dir.toFile().setWritable(false)
+        assumeFalse(dir.isWritable(), "root deletes from every directory")
+        val testFailure = IllegalStateException("the real failure")
+
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), testFailure)
+
+        dir.toFile().setWritable(true)
+        assertSame(testFailure, outcome)
+        assertEquals(1, testFailure.suppressed.size)
+    }
+
+    @Test
+    fun `should create the reports dir and its pending marker`(@TempDir dir: Path) {
+        val reports = dir.resolve("reports")
+
+        SecretScan.markPending(reports)
+
+        assertTrue(reports.resolve(SecretScan.INCOMPLETE_MARKER).exists())
+    }
+
+    @Test
+    fun `should match the marker the CI artifact upload skips`() {
+        val makefile = Path.of("mk-files", "e2e.mk").readText()
+
+        assertTrue("--exclude-tag-all=${SecretScan.INCOMPLETE_MARKER}" in makefile)
     }
 }

@@ -49,6 +49,8 @@ object ConfluentIde {
         E2eConfig.desktopRunProblem()?.let { error(it) }
         val testName = E2eConfig.testName(testInfo)
         val reportsDir = E2eConfig.reportsDir(testName).also { it.deleteRecursively() }
+        // cleared by the secret scan at the end; a run killed before then keeps its artifacts out of CI
+        SecretScan.markPending(reportsDir)
         val collector = ArtifactCollector(reportsDir)
         val zip = PluginZip.resolve()
         val expectedVersion = PluginZip.version(zip)

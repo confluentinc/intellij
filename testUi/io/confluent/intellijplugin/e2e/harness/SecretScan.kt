@@ -1,10 +1,12 @@
 package io.confluent.intellijplugin.e2e.harness
 
+import com.intellij.tools.ide.util.common.logError
 import java.io.IOException
 import java.io.UncheckedIOException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.createDirectories
 import kotlin.io.path.createFile
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.deleteRecursively
@@ -16,12 +18,17 @@ import kotlin.streams.asSequence
 
 /** Finds files under a directory that contain a secret value, so a leak fails the test instead of shipping. */
 object SecretScan {
-    /** Left in a test's reports dir when cleanup didn't finish; `make ci-e2e-artifacts` won't upload that dir. */
+    /** Present in a dir until a scan of it finishes and clears it; `make ci-e2e-artifacts` won't upload that dir. */
     const val INCOMPLETE_MARKER = "SCAN-INCOMPLETE"
 
     // shorter values match by chance in binary files
     private const val MIN_SECRET_LENGTH = 6
     private const val CHUNK_SIZE = 1 shl 20
+
+    /** Marks [dir] unscanned, creating it, so a test killed before its scan never ships its artifacts. */
+    fun markPending(dir: Path) {
+        createMarker(dir.createDirectories())
+    }
 
     /** Relative paths of the files that contain any of [secrets], compared byte for byte. */
     fun filesContaining(dir: Path, secrets: Collection<String>): List<Path> {
@@ -37,45 +44,74 @@ object SecretScan {
         }
     }
 
-    /** Deletes the files under [dir] that contain a secret and returns a failure naming them, or null. */
-    fun leakFailure(dir: Path, secrets: Collection<String>): AssertionError? {
-        val leaked = filesContaining(dir, secrets).ifEmpty { return null }
+    /**
+     * The failure to throw for a test that ended with [failure], after scanning [dir] for [secrets]. Withholds a
+     * failure whose text holds a secret, and clears [INCOMPLETE_MARKER] only when no unscanned or leaked file is left.
+     */
+    fun checkArtifacts(dir: Path, secrets: Collection<String>, failure: Throwable?): Throwable? {
+        val scan = try {
+            deleteLeaks(dir, secrets)
+        } catch (e: IOException) {
+            unscanned(dir, e)
+        } catch (e: UncheckedIOException) {
+            unscanned(dir, e)
+        }
+        if (!scan.filesLeft) clearMarker(dir, scan.failure ?: failure)
+        val leak = scan.failure ?: return withheld(failure, secrets)
+        failure?.let(leak::addSuppressed)
+        return withheld(leak, secrets)
+    }
+
+    // Gradle prints a failure's whole text, causes and suppressed included, to the job log and the JUnit XML
+    private fun withheld(failure: Throwable?, secrets: Collection<String>): Throwable? {
+        val text = failure?.stackTraceToString() ?: return null
+        if (secrets.none { it.length >= MIN_SECRET_LENGTH && it in text }) return failure
+        val what = failure.javaClass.name
+        return AssertionError("a secret value appeared in the test failure, so its text was withheld: $what")
+    }
+
+    private class Scan(val failure: AssertionError?, val filesLeft: Boolean)
+
+    private fun deleteLeaks(dir: Path, secrets: Collection<String>): Scan {
+        val leaked = filesContaining(dir, secrets).ifEmpty { return Scan(null, filesLeft = false) }
         val error = AssertionError("secret value found in test artifacts, files deleted: ${leaked.joinToString()}")
         val undeleted = leaked.mapNotNull { file ->
             runCatching { dir.resolve(file).deleteIfExists() }.exceptionOrNull()
         }
         undeleted.forEach(error::addSuppressed)
         if (undeleted.isNotEmpty()) markIncomplete(dir, error)
-        return error
-    }
-
-    /** The failure to throw for a test that ended with [failure], after scanning [dir] for [secrets]. */
-    fun checkArtifacts(dir: Path, secrets: Collection<String>, failure: Throwable?): Throwable? {
-        val leak = try {
-            leakFailure(dir, secrets)
-        } catch (e: IOException) {
-            unscannedFailure(dir, e)
-        } catch (e: UncheckedIOException) {
-            unscannedFailure(dir, e)
-        } ?: return failure
-        failure?.let(leak::addSuppressed)
-        return leak
+        return Scan(error, filesLeft = undeleted.isNotEmpty())
     }
 
     // nothing unscanned may ship, so delete what can be deleted; an I/O message names paths, not contents
     @OptIn(ExperimentalPathApi::class)
-    private fun unscannedFailure(dir: Path, cause: Exception): AssertionError {
+    private fun unscanned(dir: Path, cause: Exception): Scan {
         val deleted = runCatching { dir.deleteRecursively() }.isSuccess
         val what = if (deleted) "deleted them" else "could not delete all of them"
         val message = "could not scan the test artifacts for secrets, so $what: ${cause.javaClass.simpleName}"
         val error = AssertionError(message, cause)
         if (!deleted) markIncomplete(dir, error)
-        return error
+        return Scan(error, filesLeft = !deleted)
     }
 
     // the CI epilogue uploads even after a failed test, so this is what keeps undeleted files from shipping
     private fun markIncomplete(dir: Path, error: AssertionError) {
-        runCatching { dir.resolve(INCOMPLETE_MARKER).createFile() }.exceptionOrNull()?.let(error::addSuppressed)
+        runCatching { createMarker(dir) }.exceptionOrNull()?.let(error::addSuppressed)
+    }
+
+    private fun createMarker(dir: Path) {
+        val marker = dir.resolve(INCOMPLETE_MARKER)
+        if (!marker.exists()) marker.createFile()
+    }
+
+    // a stuck marker only keeps the artifacts from uploading, so it doesn't fail a test that passed
+    private fun clearMarker(dir: Path, failure: Throwable?) {
+        val problem = runCatching { dir.resolve(INCOMPLETE_MARKER).deleteIfExists() }.exceptionOrNull() ?: return
+        if (failure != null) {
+            failure.addSuppressed(problem)
+        } else {
+            logError("[e2e] could not clear $INCOMPLETE_MARKER in $dir, so CI won't upload it: $problem")
+        }
     }
 
     // a file that can't be read can't be cleared, so it counts as a hit and gets deleted
