@@ -108,8 +108,20 @@ logs-*/
 - `[e2e] IDE error, not failing the test:` lines are errors the harness judged not to be the plugin's. Skim them
   anyway: another plugin's error can still explain a UI that never appeared.
 - On CI, the epilogue's `make ci-e2e-diagnostics` prints `free -m` and OOM lines from `dmesg`.
-- The CI artifact leaves out heap dumps (`*.hprof`) and any test's folder holding `SCAN-INCOMPLETE`. A test
-  missing from the artifact had files the secret scan couldn't delete; its JUnit failure says why.
+- The CI artifact leaves out heap dumps (`*.hprof`) and any test's folder holding `SCAN-INCOMPLETE`; the
+  epilogue prints `<dir> left out of the artifact` for each. The test was killed before its secret scan
+  finished, failed during setup before the IDE started, or the scan couldn't delete a leaked file (its JUnit
+  failure says so).
+- `a secret value appeared in the test failure, so its text was withheld: <class>`: the failure's message or
+  stack trace quoted a loaded secret, so the harness replaced it, locally too. Look for an assertion or
+  error message that quotes a typed value.
+- The Tests tab shows each failure's message and stack trace but no test output (the JUnit XML leaves it out).
+  A test's stderr, including the harness's `[e2e]` lines, is in the job log; its stdout isn't kept anywhere.
+- `the CI job has <n>s left, too little to start the IDE for <test>`: the job's time limit
+  (`E2E_DEADLINE_EPOCH`, from the E2E prologue) is nearly used up. The job's clock includes the prologue, the
+  plugin build, and the IDE download, so a cold run can hit this on its first test; otherwise look at the
+  slowest earlier test. Locally the limit applies only when you export `E2E_DEADLINE_EPOCH` before
+  `make test-ui`.
 - `missing E2E credentials: ...` on CI means `scripts/get-e2e-secrets.sh` exported nothing; its own error line in
   the prologue names the Vault field. `CCloud login failed at step '<name>' (<class>)` names the login-page step
   and Playwright's error class (`TimeoutError`: the page never showed that field); read `login-failure.png`. The error carries no cause, so the page's own message is only in the screenshot.
