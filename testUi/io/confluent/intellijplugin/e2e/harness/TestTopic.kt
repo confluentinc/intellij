@@ -29,9 +29,8 @@ class TestTopic private constructor(private val rest: KafkaRest, val clusterId: 
             return TestTopic(rest, clusterId, name)
         }
 
-        /** Deletes [name] if [clusterId] was found; logs a failure instead of hiding the test's own. */
-        fun deleteByName(rest: KafkaRest, clusterId: String?, name: String) {
-            if (clusterId == null) return
+        /** Deletes [name] if it exists; logs a failure instead of hiding the test's own. */
+        fun deleteByName(rest: KafkaRest, clusterId: String, name: String) {
             try {
                 rest.deleteTopic(clusterId, name)
             } catch (e: KafkaRestException) {

@@ -133,8 +133,11 @@ E2E_SR_API_SECRET=...
 ```
 
 The account must sign in with an email and password, since the test types them into the login page; an SSO or MFA
-login won't work. The sign-in test needs only `E2E_USERNAME` and `E2E_PASSWORD`. The API keys are for tests that read
-from Kafka or Schema Registry.
+login won't work. The sign-in test needs only `E2E_USERNAME` and `E2E_PASSWORD`. The consume test also needs
+`E2E_KAFKA_API_KEY` and `E2E_KAFKA_API_SECRET`, for a key on the cluster in `ccloud.properties`: it creates a topic named
+`e2e-intellij-<time>-<random>`, produces one record, and deletes the topic, and it deletes any such topic more than a day
+old. A service account's key needs CREATE, DELETE, DESCRIBE, and WRITE on topics with the prefix `e2e-intellij-`, and
+DESCRIBE on the cluster. The signed-in user must be able to read that cluster's topics.
 
 The resource names the tests look for are checked in at `testUi/resources/e2e/ccloud.properties`. To use your own
 environment and cluster, override any of them in the same `.env`:
@@ -142,6 +145,7 @@ environment and cluster, override any of them in the same `.env`:
 ```bash
 E2E_ENVIRONMENT_NAME=...   # must be the only environment with this name
 E2E_KAFKA_CLUSTER_NAME=...
+E2E_KAFKA_CLUSTER_ID=...   # lkc-..., the cluster the Kafka API key belongs to
 E2E_KAFKA_BOOTSTRAP=...    # host:port
 E2E_SR_ENDPOINT=...        # https://...
 ```
