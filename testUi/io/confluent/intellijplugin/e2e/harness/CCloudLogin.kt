@@ -12,6 +12,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+/** How the sign-in ended: the IDE's callback page said so, or the sign-in page refused the password. */
+internal enum class SignInOutcome { COMPLETE, FAILED, REFUSED }
+
 /**
  * Completes the CCloud sign-in page in headless Chromium. Playwright's errors quote the values a step typed,
  * so every step's failure is replaced by one that names only the step.
@@ -27,6 +30,8 @@ object CCloudLogin {
     private val SCREENSHOT_TIMEOUT = 10.seconds
     private const val COMPLETE = "Authentication Complete"
     private const val FAILED = "Authentication Failed"
+    // login.confluent.io's own message for a wrong email or password; its field-level error stays empty
+    private const val REFUSED = "Sign in failed"
 
     // DEBUG=pw:api would echo typed values to stderr
     fun playwrightOptions(): Playwright.CreateOptions = Playwright.CreateOptions().setEnv(mapOf("DEBUG" to ""))
@@ -52,8 +57,12 @@ object CCloudLogin {
         check(install.exitValue() == 0) { "Chromium install failed with exit code ${install.exitValue()}" }
     }
 
-    /** Signs [user] in at [authorizeUrl]; on failure saves a masked screenshot in [reportsDir]. */
+    /**
+     * Signs [user] in at [authorizeUrl]; on failure saves a masked screenshot in [reportsDir]. After a refused
+     * password, later calls in this JVM fail without trying.
+     */
     fun signIn(authorizeUrl: String, user: CCloudUser, reportsDir: Path, env: Map<String, String> = System.getenv()) {
+        RejectedLogin.checkNotRejected()
         Playwright.create(playwrightOptions()).use { playwright ->
             playwright.chromium().launch().use { browser ->
                 browser.newContext().use { context ->
@@ -73,10 +82,10 @@ object CCloudLogin {
     private fun completeSignIn(page: Page, authorizeUrl: String, user: CCloudUser, env: Map<String, String>) {
         // each step gets its budget, or less when the CI job's deadline is nearer, but never 0, which Playwright reads
         // as no timeout
-        fun <T> pageStep(name: String, budget: Duration = PAGE_TIMEOUT, block: () -> T): T {
+        fun <T> pageStep(name: String, budget: Duration = PAGE_TIMEOUT, block: (timeout: Duration) -> T): T {
             val timeout = E2eConfig.capAtDeadline(budget, "the sign-in step '$name'", env, minimum = 1.seconds)
             page.setDefaultTimeout(timeout.millis)
-            return step(name, block)
+            return step(name) { block(timeout) }
         }
         pageStep("open the sign-in page") { page.navigate(authorizeUrl) }
         pageStep("enter the email") { page.fill("[name=email]", user.username) }
@@ -84,13 +93,31 @@ object CCloudLogin {
         pageStep("enter the password") { page.fill("[name=password]", user.password) }
         // the callback holds its response until the IDE's token exchange ends, so don't wait for that navigation here
         pageStep("submit the password") { page.click("[type=submit]", Page.ClickOptions().setNoWaitAfter(true)) }
-        val heading = pageStep("wait for the IDE's callback page", E2eConfig.timeout(CALLBACK_TIMEOUT, env)) {
-            val outcome = page.locator("h1", Page.LocatorOptions().setHasText(COMPLETE))
-                .or(page.locator("h1", Page.LocatorOptions().setHasText(FAILED)))
-            outcome.waitFor(Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE))
-            outcome.first().textContent().orEmpty().trim()
+        val outcome = pageStep("wait for the IDE's callback page", E2eConfig.timeout(CALLBACK_TIMEOUT, env)) { timeout ->
+            awaitOutcome(page, timeout)
         }
-        if (heading != COMPLETE) throw AssertionError("the IDE's callback page says \"$heading\"; see $SCREENSHOT")
+        when (outcome) {
+            SignInOutcome.COMPLETE -> Unit
+            SignInOutcome.FAILED -> throw AssertionError("the IDE's callback page says \"$FAILED\"; see $SCREENSHOT")
+            SignInOutcome.REFUSED -> {
+                RejectedLogin.record()
+                throw AssertionError("the CCloud sign-in page refused the test user's password; see $SCREENSHOT")
+            }
+        }
+    }
+
+    /** Waits for the callback page's heading or the sign-in page's refusal, whichever shows first. */
+    internal fun awaitOutcome(page: Page, timeout: Duration): SignInOutcome {
+        val complete = page.locator("h1", Page.LocatorOptions().setHasText(COMPLETE))
+        val failed = page.locator("h1", Page.LocatorOptions().setHasText(FAILED))
+        val refused = page.getByText(REFUSED)
+        complete.or(failed).or(refused).first()
+            .waitFor(Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE).setTimeout(timeout.millis))
+        return when {
+            complete.isVisible -> SignInOutcome.COMPLETE
+            refused.first().isVisible -> SignInOutcome.REFUSED
+            else -> SignInOutcome.FAILED
+        }
     }
 
     /** Runs [block], replacing a Playwright failure with one that keeps only its class: no cause, no typed value. */
