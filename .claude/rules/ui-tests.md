@@ -51,6 +51,6 @@ The CCloud test user, its org, and the org's API rate limits are shared with oth
   Playwright error into one that names the step and holds no value, because Playwright's own messages quote
   what was typed. Never rethrow or log a Playwright exception, and don't turn on Playwright tracing or video.
 - **Clean up what you create.** A test that creates CCloud resources names them with the `e2e-intellij-` prefix
-  and a random suffix, and deletes them in a `finally`. For topics, use `TestTopic` (Kafka REST with the E2E
-  Kafka API key), which also sweeps this suite's topics older than a day. Never print a REST response body: it
-  can quote the request.
+  and a random suffix, and deletes them in a `finally`. For topics, use `TestTopic.withNew` (Kafka REST with the
+  E2E Kafka API key), which deletes the topic after its block and sweeps stale ones. Never print a REST response
+  body: it can quote the request.

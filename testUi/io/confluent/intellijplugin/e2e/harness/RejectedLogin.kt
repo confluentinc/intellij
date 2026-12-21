@@ -1,12 +1,13 @@
 package io.confluent.intellijplugin.e2e.harness
 
 /**
- * Remembers, per JVM, that the sign-in page refused the test user's password, so later tests fail at once
+ * Remembers, per JVM, that the sign-in page refused the test user's email or password, so later tests fail at once
  * instead of trying again: repeated failures lock the account for every CI run that shares it.
  */
 internal object RejectedLogin {
     @Volatile
-    private var rejected = false
+    var rejected = false
+        private set
 
     fun record() {
         rejected = true
@@ -15,13 +16,14 @@ internal object RejectedLogin {
     fun checkNotRejected() {
         if (rejected) {
             throw AssertionError(
-                "an earlier test's CCloud sign-in was refused at the password step; not retrying, since repeated " +
-                    "failures lock the account",
+                "an earlier test's CCloud sign-in was refused (wrong email or password); not retrying, since " +
+                    "repeated failures lock the account",
             )
         }
     }
 
-    internal fun reset() {
-        rejected = false
+    // harness tests share the JVM with UI tests on a local run, so they put back the state they saved
+    fun restore(saved: Boolean) {
+        rejected = saved
     }
 }
