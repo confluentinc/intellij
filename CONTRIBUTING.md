@@ -152,10 +152,10 @@ Without credentials, the CCloud tests are skipped locally and the rest still run
 #### Rotating the E2E secrets
 
 The credentials belong to Confluent's E2E test user, which the VS Code extension's E2E tests share. These tests use
-its `intellij-test-env` environment, plus that environment's `aws-cluster` Kafka cluster and Schema Registry.
+its `intellij-test-env` environment, plus that environment's `test-cluster` Kafka cluster and Schema Registry.
 Rotate them once a year, or right away if a value leaks:
 
-1. In the Confluent Cloud console, create a Kafka API key for `aws-cluster` and a Schema Registry API key for
+1. In the Confluent Cloud console, create a Kafka API key for `test-cluster` and a Schema Registry API key for
    `intellij-test-env`, with the same owner and permissions as the keys they replace.
 2. To rotate the password, reset the test user's password, and tell the VS Code extension's maintainers, since
    their tests sign in as the same user.

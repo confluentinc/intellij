@@ -15,7 +15,11 @@ import kotlin.time.toJavaDuration
 
 /** A failed Kafka REST call, named by its step and status only: the response body may quote the request. */
 class KafkaRestException(val step: String, val status: Int) : RuntimeException(
-    "Kafka REST $step failed: HTTP $status" + if (status == 403) "; the E2E Kafka API key lacks an ACL for this" else "",
+    "Kafka REST $step failed: HTTP $status" + when (status) {
+        401 -> "; the E2E Kafka API key is wrong or belongs to another cluster"
+        403 -> "; the E2E Kafka API key lacks an ACL for this"
+        else -> ""
+    },
 )
 
 /** The CCloud Kafka REST v3 calls the UI tests use to own their topics, authenticated with a Kafka API key. */
@@ -28,11 +32,9 @@ class KafkaRest(
     private val authorization = "Basic " + Base64.getEncoder().encodeToString("${key.key}:${key.secret}".toByteArray())
     private val json = ObjectMapper()
 
-    /** The id of the one cluster the key belongs to. */
-    fun clusterId(): String {
-        val clusters = send("list clusters", "GET", CLUSTERS).body.path("data")
-        check(clusters.size() == 1) { "the E2E Kafka API key sees ${clusters.size()} clusters; expected 1" }
-        return clusters[0].path("cluster_id").asText()
+    /** Fails unless the key can reach [clusterId]: a key for another cluster on the same host is refused. */
+    fun checkCluster(clusterId: String) {
+        send("find cluster $clusterId", "GET", "$CLUSTERS/$clusterId")
     }
 
     fun topicNames(clusterId: String): List<String> =

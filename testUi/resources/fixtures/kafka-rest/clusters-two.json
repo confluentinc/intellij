@@ -1,4 +1,0 @@
-{
-  "kind": "KafkaClusterList",
-  "data": [{ "cluster_id": "lkc-fixture1" }, { "cluster_id": "lkc-fixture2" }]
-}
