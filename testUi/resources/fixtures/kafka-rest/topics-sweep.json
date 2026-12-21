@@ -1,0 +1,20 @@
+{
+  "kind": "KafkaTopicList",
+  "data": [
+    {
+      "topic_name": "orders"
+    },
+    {
+      "topic_name": "e2e-intellij-1699900000-aaaaaaaa"
+    },
+    {
+      "topic_name": "e2e-intellij-1699800000-dddddddd"
+    },
+    {
+      "topic_name": "e2e-intellij-1699990000-bbbbbbbb"
+    },
+    {
+      "topic_name": "e2e-intellij-1700100000-cccccccc"
+    }
+  ]
+}
