@@ -33,19 +33,21 @@ object E2eConfig {
 
     /**
      * [budget] capped so [what] ends before `E2E_DEADLINE_EPOCH` (set by the CI job), leaving time to close the
-     * IDE and scan its artifacts; Semaphore killing the job would lose both.
+     * IDE and scan its artifacts; Semaphore killing the job would lose both. Fails when that leaves less than
+     * [minimum], which defaults to the shortest useful IDE run.
      */
     fun capAtDeadline(
         budget: Duration,
         what: String,
         env: Map<String, String> = System.getenv(),
         now: Instant = Instant.now(),
+        minimum: Duration = MIN_RUN,
     ): Duration {
         val deadline = env[DEADLINE]?.takeIf { it.isNotBlank() } ?: return budget
         val epoch = checkNotNull(deadline.toLongOrNull()) { "$DEADLINE is not epoch seconds: $deadline" }
         val left = (epoch - now.epochSecond).coerceAtLeast(0).seconds
         val reserve = timeout(CLOSE_IDE_TIMEOUT + ERROR_REPORTS_TIMEOUT, env) + SCAN_MARGIN
-        check(left - reserve >= MIN_RUN) { "the CI job has ${left.inWholeSeconds}s left, too little to start $what" }
+        check(left - reserve >= minimum) { "the CI job has ${left.inWholeSeconds}s left, too little to start $what" }
         if (left - reserve >= budget) return budget
         // Starter's own timeout error won't say why the run was cut short
         logError("[e2e] the CI job's deadline cuts $what to ${(left - reserve).inWholeSeconds}s")

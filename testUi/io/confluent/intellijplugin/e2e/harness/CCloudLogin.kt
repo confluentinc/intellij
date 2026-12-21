@@ -77,8 +77,10 @@ object CCloudLogin {
         val heading = step("wait for the IDE's callback page") {
             val outcome = page.locator("h1", Page.LocatorOptions().setHasText(COMPLETE))
                 .or(page.locator("h1", Page.LocatorOptions().setHasText(FAILED)))
-            // the IDE serving the callback stops at the deadline, so waiting past it is pointless
-            val timeout = E2eConfig.capAtDeadline(E2eConfig.timeout(CALLBACK_TIMEOUT), "the callback wait")
+            // the IDE serving the callback stops at the deadline; any time left before it will do, but not 0, which
+            // Playwright reads as no timeout
+            val timeout =
+                E2eConfig.capAtDeadline(E2eConfig.timeout(CALLBACK_TIMEOUT), "the callback wait", minimum = 1.seconds)
             outcome.waitFor(Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE).setTimeout(timeout.millis))
             outcome.first().textContent().orEmpty().trim()
         }

@@ -92,6 +92,13 @@ class E2eConfigTest {
         }
 
         @Test
+        fun `should give a wait inside a running IDE whatever time is left above its minimum`() {
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the wait", deadlineIn(8), now, minimum = 1.seconds)
+
+            assertEquals(1.minutes, budget)
+        }
+
+        @Test
         fun `should refuse when too little time is left`() {
             val error = assertThrows<IllegalStateException> {
                 E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(8), now)
