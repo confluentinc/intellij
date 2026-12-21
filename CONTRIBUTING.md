@@ -119,8 +119,9 @@ locator or a remote call, check that gap first.
 
 #### CCloud tests
 
-Some UI tests sign in to Confluent Cloud as a shared test user, so they need six credentials. Locally, put them in a
-`.env` file at the repo root, which is gitignored (never commit it). The tests read it when they run:
+Some UI tests sign in to Confluent Cloud, so they need an account and credentials. CI signs in as Confluent's shared
+test user, but you can run them against your own Confluent Cloud org. Put the values in a `.env` file at the repo root,
+which is gitignored (never commit it). The tests read it when they run:
 
 ```bash
 E2E_USERNAME=...
@@ -131,10 +132,22 @@ E2E_SR_API_KEY=...
 E2E_SR_API_SECRET=...
 ```
 
-Without them, the CCloud tests are skipped locally and the rest still run. In CI they fail instead, since
-`scripts/get-e2e-secrets.sh` reads the values from Vault there. The settings that aren't secret (environment and
-cluster names, Kafka bootstrap server, Schema Registry endpoint) are checked in at
-`testUi/resources/e2e/ccloud.properties`.
+The account must sign in with an email and password, since the test types them into the login page; an SSO or MFA
+login won't work. The sign-in test needs only `E2E_USERNAME` and `E2E_PASSWORD`. The API keys are for tests that read
+from Kafka or Schema Registry.
+
+The resource names the tests look for are checked in at `testUi/resources/e2e/ccloud.properties`. To use your own
+environment and cluster, override any of them in the same `.env`:
+
+```bash
+E2E_ENVIRONMENT_NAME=...   # must be the only environment with this name
+E2E_KAFKA_CLUSTER_NAME=...
+E2E_KAFKA_BOOTSTRAP=...    # host:port
+E2E_SR_ENDPOINT=...        # https://...
+```
+
+Without credentials, the CCloud tests are skipped locally and the rest still run. In CI they fail instead, since
+`scripts/get-e2e-secrets.sh` reads the values from Vault there.
 
 #### Rotating the E2E secrets
 

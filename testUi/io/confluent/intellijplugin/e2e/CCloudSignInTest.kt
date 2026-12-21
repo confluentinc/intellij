@@ -25,6 +25,7 @@ class CCloudSignInTest {
     @Test
     fun `should list the test environment once after signing in through the browser`(testInfo: TestInfo) {
         val user = E2eCredentials.ccloudUser()
+        val resources = CCloudResources.load()
         CCloudLogin.installBrowser()
         val reportsDir = E2eConfig.reportsDir(E2eConfig.testName(testInfo))
 
@@ -67,7 +68,7 @@ class CCloudSignInTest {
             )
             val names = toolWindow.environmentNames()
             // exact match: a name like intellij-test-env-2 must not count
-            assertEquals(1, names.count { it == CCloudResources.environmentName }, "environments listed: $names")
+            assertEquals(1, names.count { it == resources.environmentName }, "environments listed: $names")
         }
     }
 }

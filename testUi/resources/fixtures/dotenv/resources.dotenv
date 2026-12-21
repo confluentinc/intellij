@@ -1,0 +1,3 @@
+# resource overrides, sentinel values only
+E2E_ENVIRONMENT_NAME=dotenv-env
+E2E_KAFKA_CLUSTER_NAME=dotenv-cluster

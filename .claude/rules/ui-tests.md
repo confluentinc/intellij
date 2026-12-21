@@ -35,8 +35,9 @@ in the `/intellij-ui-tests` skill; this file is what every test must follow.
 
 The CCloud test user, its org, and the org's API rate limits are shared with other Confluent E2E suites.
 
-- **Pin resources by exact name, and assert a single match.** Names come from
-  `testUi/resources/e2e/ccloud.properties` (`CCloudResources`), never "the first environment" or a hardcoded ID.
+- **Pin resources by exact name, and assert a single match.** Names come from `CCloudResources.load()` (the
+  checked-in `ccloud.properties`, which a contributor's `.env` can override), never "the first environment" or a
+  hardcoded ID.
 - **One sign-in per IDE launch, and no retries.** Don't wrap a sign-in or a CCloud call in a retry loop: the
   plugin's `CCloudRestClient` already retries rate-limited requests, and a run that is still rate-limited fails.
 - **Credentials come from `E2eCredentials`**, read before `ConfluentIde.run`, which then scans the test's
