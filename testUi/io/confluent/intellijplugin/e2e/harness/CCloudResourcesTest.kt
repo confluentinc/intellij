@@ -14,6 +14,7 @@ class CCloudResourcesTest {
     private val defaults = Properties().apply {
         setProperty("environment.name", "default-env")
         setProperty("cluster.name", "default-cluster")
+        setProperty("cluster.id", "lkc-default")
         setProperty("kafka.bootstrap", "default-bootstrap:9092")
         setProperty("schema-registry.endpoint", "https://default-sr")
     }
@@ -27,6 +28,7 @@ class CCloudResourcesTest {
 
         assertEquals("default-env", resources.environmentName)
         assertEquals("default-cluster", resources.clusterName)
+        assertEquals("lkc-default", resources.clusterId)
         assertEquals("default-bootstrap:9092", resources.kafkaBootstrap)
         assertEquals("https://default-sr", resources.schemaRegistryEndpoint)
     }
@@ -47,6 +49,7 @@ class CCloudResourcesTest {
         val env = mapOf(
             "E2E_ENVIRONMENT_NAME" to "env-env",
             "E2E_KAFKA_CLUSTER_NAME" to "env-cluster",
+            "E2E_KAFKA_CLUSTER_ID" to "lkc-env",
             "E2E_KAFKA_BOOTSTRAP" to "env-bootstrap:9092",
             "E2E_SR_ENDPOINT" to "https://env-sr",
         )
@@ -55,6 +58,7 @@ class CCloudResourcesTest {
 
         assertEquals("env-env", resources.environmentName)
         assertEquals("env-cluster", resources.clusterName)
+        assertEquals("lkc-env", resources.clusterId)
         assertEquals("env-bootstrap:9092", resources.kafkaBootstrap)
         assertEquals("https://env-sr", resources.schemaRegistryEndpoint)
     }
@@ -72,7 +76,7 @@ class CCloudResourcesTest {
     fun `should load every key from ccloud properties`() {
         val resources = CCloudResources.load(env = emptyMap(), dotenv = Path.of("does-not-exist.env"))
 
-        val values = with(resources) { listOf(environmentName, clusterName, kafkaBootstrap, schemaRegistryEndpoint) }
+        val values = with(resources) { listOf(environmentName, clusterName, clusterId, kafkaBootstrap, schemaRegistryEndpoint) }
 
         assertTrue(values.all { it.isNotBlank() }, "values: $values")
     }

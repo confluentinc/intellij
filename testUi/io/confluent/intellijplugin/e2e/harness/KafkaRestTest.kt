@@ -27,28 +27,31 @@ class KafkaRestTest {
     }
 
     @Test
-    fun `should find the cluster the key belongs to`() {
-        server.on("GET", "/kafka/v3/clusters", 200 to "clusters.json")
+    fun `should accept a cluster the key can reach`() {
+        server.on("GET", "/kafka/v3/clusters/$CLUSTER", 200 to "cluster.json")
 
-        val clusterId = rest.clusterId()
+        rest.checkCluster(CLUSTER)
 
-        assertEquals(CLUSTER, clusterId)
+        assertEquals(1, server.requests("GET", "/kafka/v3/clusters/$CLUSTER").size)
     }
 
     @Test
-    fun `should fail when the key sees more than one cluster`() {
-        server.on("GET", "/kafka/v3/clusters", 200 to "clusters-two.json")
+    fun `should say the key may belong to another cluster when it is rejected`() {
+        server.on("GET", "/kafka/v3/clusters/$CLUSTER", 401 to null)
 
-        val error = assertThrows<IllegalStateException> { rest.clusterId() }
+        val error = assertThrows<KafkaRestException> { rest.checkCluster(CLUSTER) }
 
-        assertTrue(error.message!!.contains("2 clusters"), error.message)
+        assertEquals(
+            "Kafka REST find cluster $CLUSTER failed: HTTP 401; the E2E Kafka API key is wrong or belongs to another cluster",
+            error.message,
+        )
     }
 
     @Test
     fun `should authenticate with the key and secret`() {
-        server.on("GET", "/kafka/v3/clusters", 200 to "clusters.json")
+        server.on("GET", "/kafka/v3/clusters/$CLUSTER", 200 to "cluster.json")
 
-        rest.clusterId()
+        rest.checkCluster(CLUSTER)
 
         val expected = "Basic " + Base64.getEncoder().encodeToString("fixture-key:fixture-secret".toByteArray())
         assertEquals(expected, server.requests.single().authorization)
