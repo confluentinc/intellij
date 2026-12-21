@@ -69,6 +69,8 @@ blocks:
         commands:
           # the IDE under test needs no telemetry keys, so keep its test runs out of Sentry and Segment
           - unset SENTRY_DSN SEGMENT_WRITE_KEY SENTRY_AUTH_TOKEN
+          # the CCloud UI tests' credentials; fetched for this block only
+          - . scripts/get-e2e-secrets.sh
           - make ci-e2e-install-deps
       epilogue:
         always:

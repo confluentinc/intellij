@@ -117,6 +117,55 @@ The IDE version under test is pinned in `testUi/ide.properties`. To move to a ne
 The Starter and Driver libraries follow the build's platform version, not this pin, so when a newer IDE breaks a
 locator or a remote call, check that gap first.
 
+#### CCloud tests
+
+Some UI tests sign in to Confluent Cloud, so they need an account and credentials. CI signs in as Confluent's shared
+test user, but you can run them against your own Confluent Cloud org. Put the values in a `.env` file at the repo root,
+which is gitignored (never commit it). The tests read it when they run:
+
+```bash
+E2E_USERNAME=...
+E2E_PASSWORD=...
+E2E_KAFKA_API_KEY=...
+E2E_KAFKA_API_SECRET=...
+E2E_SR_API_KEY=...
+E2E_SR_API_SECRET=...
+```
+
+The account must sign in with an email and password, since the test types them into the login page; an SSO or MFA
+login won't work. The sign-in test needs only `E2E_USERNAME` and `E2E_PASSWORD`. The API keys are for tests that read
+from Kafka or Schema Registry.
+
+The resource names the tests look for are checked in at `testUi/resources/e2e/ccloud.properties`. To use your own
+environment and cluster, override any of them in the same `.env`:
+
+```bash
+E2E_ENVIRONMENT_NAME=...   # must be the only environment with this name
+E2E_KAFKA_CLUSTER_NAME=...
+E2E_KAFKA_BOOTSTRAP=...    # host:port
+E2E_SR_ENDPOINT=...        # https://...
+```
+
+Without credentials, the CCloud tests are skipped locally and the rest still run. In CI they fail instead, since
+`scripts/get-e2e-secrets.sh` reads the values from Vault there.
+
+#### Rotating the E2E secrets
+
+The credentials belong to Confluent's E2E test user, which the VS Code extension's E2E tests share. These tests use
+its `intellij-test-env` environment, plus that environment's `aws-cluster` Kafka cluster and Schema Registry.
+Rotate them once a year, or right away if a value leaks:
+
+1. In the Confluent Cloud console, create a Kafka API key for `aws-cluster` and a Schema Registry API key for
+   `intellij-test-env`, with the same owner and permissions as the keys they replace.
+2. To rotate the password, reset the test user's password, and tell the VS Code extension's maintainers, since
+   their tests sign in as the same user.
+3. Write the new values to the Vault paths and fields that `scripts/get-e2e-secrets.sh` reads.
+4. Rerun the "E2E Smoke Tests" job, and check that the CCloud tests pass.
+5. Delete the old API keys in the console, and update your local `.env`.
+
+Rotating keys doesn't change the endpoints in `ccloud.properties`. Update that file only if the cluster or Schema
+Registry is recreated.
+
 ## Troubleshooting
 If upon building the plugin or running a command that involves building the plugin like `./gradlew runIde`, you run into this error:
 

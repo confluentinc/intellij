@@ -21,6 +21,7 @@ import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.toPath
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 /** Launches IntelliJ IDEA with the plugin zip under test and drives it. */
@@ -37,12 +38,16 @@ object ConfluentIde {
      * Runs [block] against a fresh IDE in free mode with the plugin installed, after checking the plugin
      * loaded from the zip. Saves the IDE logs under [E2eConfig.reportsDir], plus an `end-state.png` screenshot
      * when [block] passes (Starter saves its own on failure), and fails the test if the IDE reported an error
-     * from plugin code.
+     * from plugin code or if a secret loaded through [E2eCredentials] appears in the saved artifacts.
      */
     @OptIn(ExperimentalPathApi::class)
-    fun run(testInfo: TestInfo, block: Driver.() -> Unit) {
+    fun run(
+        testInfo: TestInfo,
+        runTimeout: Duration = 15.minutes,
+        block: Driver.() -> Unit,
+    ) {
         E2eConfig.desktopRunProblem()?.let { error(it) }
-        val testName = "${testInfo.testClass.get().simpleName}.${testInfo.testMethod.get().name}"
+        val testName = E2eConfig.testName(testInfo)
         val reportsDir = E2eConfig.reportsDir(testName).also { it.deleteRecursively() }
         val collector = ArtifactCollector(reportsDir)
         val zip = PluginZip.resolve()
@@ -55,13 +60,15 @@ object ConfluentIde {
             configureLoggers(LogLevel.DEBUG, "io.confluent.intellijplugin")
             // the smoke test uses under 1 GB; Starter's 2 GB default lets the heap outgrow a 4 GB Docker VM
             withXmx(IDE_HEAP_MB)
+            // the IDE inherits the test JVM's environment but never needs the CCloud test secrets
+            E2E_SECRET_NAMES.forEach { withEnv(it, "") }
         }
         context.pluginConfigurator.installPluginFromPath(zip)
         ConfigSeed.write(context.paths.configDir)
 
         E2eCiServer.start(collector)
         val outcome = runCatching {
-            val ide = context.runIdeWithDriver(runTimeout = E2eConfig.timeout(15.minutes))
+            val ide = context.runIdeWithDriver(runTimeout = E2eConfig.timeout(runTimeout))
             try {
                 ide.useDriverAndCloseIde(closeIdeTimeout = E2eConfig.timeout(1.minutes)) {
                     waitForIndicators(E2eConfig.timeout(5.minutes))
@@ -74,7 +81,9 @@ object ConfluentIde {
             }
         }
         // the IDE reports its errors to the CIServer only after it exits
-        combineFailures(outcome.exceptionOrNull(), E2eCiServer.finish())?.let { throw it }
+        val failure = combineFailures(outcome.exceptionOrNull(), E2eCiServer.finish())
+        // a leaked secret leads, even over a skip, so it can't pass unnoticed
+        SecretScan.checkArtifacts(reportsDir, E2eCredentials.loadedSecrets(), failure)?.let { throw it }
     }
 
     // a forced kill after a hung exit skips Starter's own wait for the IDE's error reports and logs

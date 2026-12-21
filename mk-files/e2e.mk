@@ -7,6 +7,9 @@ E2E_REPORTS_DIR ?= build/reports/e2e
 # the harness's own tests need no IDE, so CI runs and reports them with the unit tests, not in the E2E job
 E2E_HARNESS_PACKAGE := io.confluent.intellijplugin.e2e.harness
 E2E_ARCHIVE := e2e-linux-x64-$(E2E_IDE_VERSION).tgz
+# heap dumps can hold the signed-in IDE's OAuth tokens, which the secret scan can't recognize; a test dir holding
+# SecretScan.INCOMPLETE_MARKER kept files the scan couldn't delete (GNU tar, as on the CI agent)
+E2E_ARCHIVE_EXCLUDES := --exclude='*.hprof' --exclude-tag-all=SCAN-INCOMPLETE
 
 .PHONY: ci-e2e-install-deps
 ci-e2e-install-deps:
@@ -22,14 +25,19 @@ ci-e2e-publish:
 		echo "No UI test results in $(E2E_RESULTS_DIR), skipping publish"; \
 	fi
 
-.PHONY: ci-e2e-artifacts
-ci-e2e-artifacts:
+.PHONY: ci-e2e-archive
+ci-e2e-archive:
 	@if [ -d $(E2E_REPORTS_DIR) ]; then \
-		tar -czf $(E2E_ARCHIVE) -C $(dir $(E2E_REPORTS_DIR)) $(notdir $(E2E_REPORTS_DIR)) && \
-		artifact push job $(E2E_ARCHIVE) --force && \
-		artifact push workflow $(E2E_ARCHIVE) --force; \
+		tar -czf $(E2E_ARCHIVE) $(E2E_ARCHIVE_EXCLUDES) -C $(dir $(E2E_REPORTS_DIR)) $(notdir $(E2E_REPORTS_DIR)); \
 	else \
 		echo "No UI test reports in $(E2E_REPORTS_DIR), skipping artifacts"; \
+	fi
+
+.PHONY: ci-e2e-artifacts
+ci-e2e-artifacts: ci-e2e-archive
+	@if [ -f $(E2E_ARCHIVE) ]; then \
+		artifact push job $(E2E_ARCHIVE) --force && \
+		artifact push workflow $(E2E_ARCHIVE) --force; \
 	fi
 
 # an IDE or Gradle daemon killed for memory leaves no trace in the job log, only in the kernel log

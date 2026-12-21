@@ -20,3 +20,5 @@ libasound2t64
 libatk-bridge2.0-0t64
 libcups2t64
 libgtk-3-0t64
+# Playwright's bundled Node (CCloud login in headless Chromium)
+libatomic1

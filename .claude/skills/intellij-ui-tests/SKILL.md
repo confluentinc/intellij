@@ -47,15 +47,17 @@ E2E_ENABLE_DISPLAY=1 E2E_ENABLE_RECORDING=1 testUi/docker/run.sh --tests "*Smoke
 
 Local only. CI runs Gradle on the agent with no Docker; see "Reading the failure" for its diagnostics.
 
-| Check           | How                                                                | Meaning                                                    |
-| --------------- | ------------------------------------------------------------------ | ---------------------------------------------------------- |
-| Docker running  | `docker info`                                                      | `run.sh` says so if not                                    |
-| Free memory     | the `warning: only N MiB free in Docker` line                      | needs ~4 GB; raise Docker's limit or stop other containers |
-| OOM kill        | kernel-log command below; exit code 137                            | `Killed process ... (idea)` = the IDE was OOM-killed       |
-| Hang, not OOM   | `[e2e] the IDE's error reports and logs did not arrive`            | force-killed after a hung exit; plugin errors may be gone  |
-| Port 5900 busy  | `docker run` fails to bind with `E2E_ENABLE_DISPLAY=1`             | Screen Sharing or another VNC server holds 5900            |
-| Display helpers | `E2E: Xvfb did not start`, `x11vnc did not start`, `ffmpeg exited` | logs in `build/reports/e2e/display/`                       |
-| Reset caches    | `docker volume rm intellij-e2e-gradle`; `./gradlew clean`          | last resort; `clean` deletes `build/docker/` (re-download) |
+| Check           | How                                                                | Meaning                                                                                    |
+| --------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| Docker running  | `docker info`                                                      | `run.sh` says so if not                                                                    |
+| Free memory     | the `warning: only N MiB free in Docker` line                      | needs ~4 GB; raise Docker's limit or stop other containers                                 |
+| OOM kill        | kernel-log command below; exit code 137                            | `Killed process ... (idea)` = the IDE was OOM-killed                                       |
+| Hang, not OOM   | `[e2e] the IDE's error reports and logs did not arrive`            | force-killed after a hung exit; plugin errors may be gone                                  |
+| Port 5900 busy  | `docker run` fails to bind with `E2E_ENABLE_DISPLAY=1`             | Screen Sharing or another VNC server holds 5900                                            |
+| Display helpers | `E2E: Xvfb did not start`, `x11vnc did not start`, `ffmpeg exited` | logs in `build/reports/e2e/display/`                                                       |
+| Reset caches    | `docker volume rm intellij-e2e-gradle`; `./gradlew clean`          | last resort; `clean` deletes `build/docker/` (re-download)                                 |
+| CCloud skipped  | `E2E credentials not set (...)`                                    | no repo-root `.env` (message names the path); CONTRIBUTING.md, "CCloud tests"                                     |
+| Chromium        | `Chromium install failed` / `timed out`                            | the login browser (~290 MB) downloads into `build/playwright-browsers/`; check the network |
 
 Ask before stopping containers you didn't start. The kernel log of Docker Desktop's VM needs a privileged root
 container from the `intellij-e2e` image (it exists after one `run.sh`), so ask before running it. Entries last
@@ -84,6 +86,7 @@ and a timestamp):
 
 ```
 end-state.png                                  # the UI steps passed (a plugin error can still fail the test)
+login-failure.png                              # CCloud tests: the login page when sign-in failed, inputs masked
 logs-*/
   screenshots/NNN_driverError/full_screen.png  # failed Driver call only: the screen when the wait gave up
   screenshots/NNN_beforeIdeClosed/             # every run: the last screen, the fallback when there's no driverError
@@ -105,9 +108,14 @@ logs-*/
 - `[e2e] IDE error, not failing the test:` lines are errors the harness judged not to be the plugin's. Skim them
   anyway: another plugin's error can still explain a UI that never appeared.
 - On CI, the epilogue's `make ci-e2e-diagnostics` prints `free -m` and OOM lines from `dmesg`.
+- The CI artifact leaves out heap dumps (`*.hprof`) and any test's folder holding `SCAN-INCOMPLETE`. A test
+  missing from the artifact had files the secret scan couldn't delete; its JUnit failure says why.
+- `missing E2E credentials: ...` on CI means `scripts/get-e2e-secrets.sh` exported nothing; its own error line in
+  the prologue names the Vault field. `CCloud login failed at step '<name>' (<class>)` names the login-page step
+  and Playwright's error class (`TimeoutError`: the page never showed that field); read `login-failure.png`. The error carries no cause, so the page's own message is only in the screenshot.
 
-**Harmless noise** (in every passing run, local and CI, on IDE 2026.3.1; re-check this list whenever
-`testUi/ide.properties` changes):
+**Harmless noise** (in every passing run, local and CI, CCloud tests included, on IDE 2026.3.1; re-check this
+list whenever `testUi/ide.properties` changes):
 
 - `SEVERE ... Cannot find service ...MigrationToSingleProductResourceProvider` (and its `errors/error-1/`)
 - Balloon "Cannot update plugin: Unable to identify where Confluent was installed from" (zip install)
@@ -146,14 +154,17 @@ hosts, callback port 26638), whatever the test JVM's system properties say.
 - Stripe buttons go by display name: `ideFrame { leftToolWindowToolbar.stripeButton("Confluent") }`.
 - Scope a locator to the tool window when the text also appears elsewhere:
   `componentWithChild(byType("com.intellij.toolWindow.InternalDecoratorImpl"), byVisibleText(...))`, then
-  `.x { ... }` inside it.
+  `.x { ... }` inside it. For a `ComboBox` next to a label, match the label text, then
+  `.comboBox { byType("com.intellij.openapi.ui.ComboBox") }`; `listValues()` returns every item's text.
 - To catch a URL the plugin opens with `BrowserUtil.browse`: `val browser = replaceIdeBrowser()` before the
   click, then poll `browser.getLatestUrl()`. No real browser opens. Query values arrive URL-encoded.
+  `getLatestUrl()` is static and never reset, so save its value before the click and wait for a different one.
 - `takeScreenshot(name)` writes `screenshots/NNN_<name>/full_screen.png` and returns its path.
+- `waitNotNull(message, timeout = ...) { ... }` and `waitFor(message, timeout = ...) { ... }` from
+  `com.intellij.driver.sdk` wait on non-UI values.
 
 **Unverified at runtime** (checked against the 261 jar only; move an item up to the list above once a run
-confirms it): `waitNotNull(message, timeout = ...) { ... }` and `waitFor` from `com.intellij.driver.sdk` for
-non-UI values; `driver.ui.dialog(title = ...)` for a modal dialog (search from `driver.ui`, not the frame);
+confirms it): `driver.ui.dialog(title = ...)` for a modal dialog (search from `driver.ui`, not the frame);
 `DialogUiComponent.cancelButton`.
 
 **Proving the test can fail** (the rule requires it): for a `shouldBe` failure expect a `driverError`
@@ -161,10 +172,10 @@ screenshot; for a plain assertion, read `beforeIdeClosed`. Delete the throwaway 
 
 ## Common mistakes
 
-| Mistake                                            | Fix                                                          |
-| -------------------------------------------------- | ------------------------------------------------------------ |
-| `./gradlew testUi` on the host (or with `CI=true`) | `testUi/docker/run.sh` or `make test-ui`                     |
-| Copying an API from JetBrains' docs                | check the 261 jar with `javap`                               |
-| Treating the Migration `SEVERE` as the cause       | it's in every run; look for `PluginFailure`                  |
-| Guessing the dialog title from the button text     | read `getDisplayName()` of the configurable the action opens |
+| Mistake                                            | Fix                                                                                       |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `./gradlew testUi` on the host (or with `CI=true`) | `testUi/docker/run.sh` or `make test-ui`                                                  |
+| Copying an API from JetBrains' docs                | check the 261 jar with `javap`                                                            |
+| Treating the Migration `SEVERE` as the cause       | it's in every run; look for `PluginFailure`                                               |
+| Guessing the dialog title from the button text     | read `getDisplayName()` of the configurable the action opens                              |
 | Expecting `driverError` for every failure          | UI step failed: `driverError`; plugin error only: `end-state.png`; else `beforeIdeClosed` |
