@@ -1,0 +1,5 @@
+{
+  "kind": "KafkaTopicList",
+  "metadata": { "next": null },
+  "data": [{ "topic_name": "e2e-intellij-1700000001-5678abcd" }]
+}

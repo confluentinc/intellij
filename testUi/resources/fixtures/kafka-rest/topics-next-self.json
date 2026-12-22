@@ -1,0 +1,5 @@
+{
+  "kind": "KafkaTopicList",
+  "metadata": { "next": "{{baseUrl}}/kafka/v3/clusters/lkc-fixture1/topics?page_token=again" },
+  "data": [{ "topic_name": "orders" }]
+}

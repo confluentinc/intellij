@@ -1,6 +1,7 @@
 package io.confluent.intellijplugin.e2e.harness
 
 import com.intellij.tools.ide.util.common.logError
+import java.io.IOException
 import java.time.Instant
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
@@ -50,10 +51,24 @@ class TestTopic private constructor(private val rest: KafkaRest, val name: Strin
         // are younger); returns how many of this suite's topics remain, the only ones the key's ACLs list anyway
         private fun sweep(rest: KafkaRest, now: Instant): Int {
             val names = rest.topicNames().filter { TestTopicName.createdAt(it) != null }
-            // a key without the delete ACL would fail this test's own cleanup too
-            val removed = names.filter { TestTopicName.isStale(it, now) }.count { tryDelete(rest, it, "sweep", failOn403 = true) }
+            val removed = names.filter { TestTopicName.isStale(it, now) }.count { trySweep(rest, it) }
             return names.size - removed
         }
+
+        // false when only this topic's delete failed; anything else (a key without the delete ACL, which would fail
+        // this test's own cleanup too, or the CI deadline) stops the sweep
+        private fun trySweep(rest: KafkaRest, name: String): Boolean =
+            try {
+                rest.deleteTopic(name)
+                true
+            } catch (e: KafkaRestException) {
+                if (e.status == 403) throw e
+                logError("[e2e] could not sweep topic $name: ${e.message}")
+                false
+            } catch (e: IOException) {
+                logError("[e2e] could not sweep topic $name: ${e.javaClass.simpleName}")
+                false
+            }
 
         // false when the delete failed; logs instead of throwing (unless failOn403), so it can't hide a test failure
         private fun tryDelete(rest: KafkaRest, name: String, verb: String, failOn403: Boolean = false): Boolean =
@@ -63,6 +78,9 @@ class TestTopic private constructor(private val rest: KafkaRest, val name: Strin
                 true
             } catch (e: KafkaRestException) {
                 if (failOn403 && e.status == 403) throw e
+                logError("[e2e] could not $verb topic $name: ${e.message}")
+                false
+            } catch (e: CiDeadlineException) {
                 logError("[e2e] could not $verb topic $name: ${e.message}")
                 false
             } catch (e: Exception) {

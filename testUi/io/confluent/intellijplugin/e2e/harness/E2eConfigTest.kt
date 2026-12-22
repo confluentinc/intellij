@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.nio.file.Path
 import java.time.Instant
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -99,8 +100,15 @@ class E2eConfigTest {
         }
 
         @Test
+        fun `should hold back only the given reserve`() {
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the call", deadlineIn(1), now, minimum = 1.seconds, reserve = Duration.ZERO)
+
+            assertEquals(1.minutes, budget)
+        }
+
+        @Test
         fun `should refuse when too little time is left`() {
-            val error = assertThrows<IllegalStateException> {
+            val error = assertThrows<CiDeadlineException> {
                 E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(8), now)
             }
 

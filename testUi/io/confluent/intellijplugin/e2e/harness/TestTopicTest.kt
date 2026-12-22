@@ -1,5 +1,7 @@
 package io.confluent.intellijplugin.e2e.harness
 
+import io.confluent.intellijplugin.e2e.harness.FakeKafkaRest.Companion.KEY
+import io.confluent.intellijplugin.e2e.harness.FakeKafkaRest.Companion.deadlineAt
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -11,7 +13,7 @@ import kotlin.time.Duration.Companion.seconds
 class TestTopicTest {
 
     private val server = FakeKafkaRest()
-    private val rest = KafkaRest(server.baseUrl, CLUSTER, KafkaApiKey("fixture-key", "fixture-secret"), requestTimeout = 5.seconds)
+    private val rest = KafkaRest(server.baseUrl, CLUSTER, KEY, requestTimeout = 5.seconds, env = emptyMap())
     private val cluster = "/kafka/v3/clusters/$CLUSTER"
     private val topics = "$cluster/topics"
     private val now = Instant.ofEpochSecond(1_700_000_000)
@@ -33,6 +35,10 @@ class TestTopicTest {
     private fun <T> withTopic(block: (TestTopic) -> T): T = TestTopic.withNew(rest, now, TOPIC, block)
 
     private fun withTopic() = withTopic {}
+
+    // a client whose CI deadline passes once expired() turns true
+    private fun restExpiringWhen(expired: () -> Boolean) =
+        KafkaRest(server.baseUrl, CLUSTER, KEY, env = deadlineAt(now), now = { if (expired()) now else now.minusSeconds(60) })
 
     private fun deleted(): List<String> = server.requests.filter { it.method == "DELETE" }.map { it.path.substringAfterLast('/') }
 
@@ -62,6 +68,18 @@ class TestTopicTest {
     }
 
     @Test
+    fun `should keep sweeping past a topic whose delete fails`() {
+        listTopics("topics-sweep.json")
+        server.on("DELETE", "$topics/$STALE", 500 to null)
+        server.on("DELETE", "$topics/$OLDER_STALE", 204 to null)
+        acceptCreate()
+
+        withTopic()
+
+        assertEquals(listOf(STALE, OLDER_STALE, TOPIC), deleted())
+    }
+
+    @Test
     fun `should fail when the key may not delete topics`() {
         listTopics("topics-sweep.json")
         server.on("DELETE", "$topics/$STALE", 403 to null)
@@ -70,6 +88,31 @@ class TestTopicTest {
 
         assertEquals(403, error.status)
         assertTrue(server.requests("POST", topics).isEmpty())
+    }
+
+    @Test
+    fun `should stop the sweep with the CI deadline's reason once the deadline passes`() {
+        listTopics("topics-81-one-stale.json")
+        acceptCreate()
+        val late = restExpiringWhen { server.requests("GET", topics).isNotEmpty() }
+
+        val error = assertThrows<IllegalStateException> { TestTopic.withNew(late, now, TOPIC) {} }
+
+        assertEquals("the CI job has 0s left, too little to start the Kafka REST step 'delete topic'", error.message)
+        assertTrue(deleted().isEmpty())
+    }
+
+    @Test
+    fun `should keep a passing test's result when the CI deadline stops its cleanup`() {
+        listTopics("topics.json")
+        acceptCreate()
+        var blockRan = false
+        val late = restExpiringWhen { blockRan }
+
+        val result = TestTopic.withNew(late, now, TOPIC) { blockRan = true; "passed" }
+
+        assertEquals("passed", result)
+        assertTrue(deleted().isEmpty())
     }
 
     @Test

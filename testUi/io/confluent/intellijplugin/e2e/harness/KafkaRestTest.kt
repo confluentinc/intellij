@@ -1,19 +1,30 @@
 package io.confluent.intellijplugin.e2e.harness
 
+import io.confluent.intellijplugin.e2e.harness.FakeKafkaRest.Companion.KEY
+import io.confluent.intellijplugin.e2e.harness.FakeKafkaRest.Companion.deadlineAt
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.assertTimeoutPreemptively
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.net.URI
+import java.net.http.HttpTimeoutException
+import java.time.Instant
 import java.util.Base64
+import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
 
 class KafkaRestTest {
 
     private val server = FakeKafkaRest()
-    private val rest = KafkaRest(server.baseUrl, CLUSTER, KafkaApiKey("fixture-key", "fixture-secret"), requestTimeout = 5.seconds)
+    private val rest = KafkaRest(server.baseUrl, CLUSTER, KEY, requestTimeout = 5.seconds, env = emptyMap())
     private val topics = "/kafka/v3/clusters/$CLUSTER/topics"
 
     @AfterEach
@@ -76,6 +87,84 @@ class KafkaRestTest {
         val names = rest.topicNames()
 
         assertEquals(listOf("orders", "e2e-intellij-1700000000-1234abcd"), names)
+    }
+
+    @Test
+    fun `should follow the next page link when listing topics`() {
+        server.on("GET", topics, 200 to "topics-page1.json", 200 to "topics-page2.json")
+
+        val names = rest.topicNames()
+
+        assertEquals(listOf("orders", "e2e-intellij-1700000000-1234abcd", "e2e-intellij-1700000001-5678abcd"), names)
+        assertEquals(listOf(null, "page_token=p2"), server.requests("GET", topics).map { it.query })
+    }
+
+    @Test
+    fun `should not send the key to a next page link on another host`() {
+        server.on("GET", topics, 200 to "topics-next-elsewhere.json")
+
+        val error = assertThrows<IllegalStateException> { rest.topicNames() }
+
+        assertEquals("Kafka REST list topics returned a next page link on another host", error.message)
+        assertEquals(1, server.requests.size)
+    }
+
+    @Test
+    fun `should treat a next link that leaves out the default port as the same origin`() {
+        assertTrue(KafkaRest.sameOrigin(URI("https://pkc-1.example:443"), URI("https://pkc-1.example/kafka/v3")))
+        assertTrue(KafkaRest.sameOrigin(URI("https://pkc-1.example"), URI("https://pkc-1.example:443/kafka/v3")))
+    }
+
+    @Test
+    fun `should compare the host and scheme of a next link without regard to case`() {
+        assertTrue(KafkaRest.sameOrigin(URI("https://pkc-1.example:443"), URI("HTTPS://PKC-1.example:443/kafka/v3")))
+    }
+
+    @Test
+    fun `should treat a next link with another scheme, host, or port as another origin`() {
+        val base = URI("https://pkc-1.example:443")
+
+        assertFalse(KafkaRest.sameOrigin(base, URI("http://pkc-1.example:443/kafka/v3")))
+        assertFalse(KafkaRest.sameOrigin(base, URI("https://pkc-2.example:443/kafka/v3")))
+        assertFalse(KafkaRest.sameOrigin(base, URI("https://pkc-1.example:8443/kafka/v3")))
+    }
+
+    @Test
+    @Timeout(10)
+    fun `should stop following next page links after the page limit`() {
+        server.on("GET", topics, 200 to "topics-next-self.json")
+
+        val error = assertThrows<IllegalStateException> { rest.topicNames() }
+
+        assertEquals("Kafka REST list topics returned more than ${KafkaRest.MAX_PAGES} pages", error.message)
+        assertEquals(KafkaRest.MAX_PAGES, server.requests.size)
+    }
+
+    @Test
+    fun `should not start a request once the CI deadline has passed`() {
+        server.on("GET", "/kafka/v3/clusters/$CLUSTER", 200 to "cluster.json")
+        val late = KafkaRest(server.baseUrl, CLUSTER, KEY, env = deadlineAt(NOW), now = { NOW })
+
+        val error = assertThrows<IllegalStateException> { late.checkCluster() }
+
+        assertEquals("the CI job has 0s left, too little to start the Kafka REST step 'find cluster $CLUSTER'", error.message)
+        assertTrue(server.requests.isEmpty())
+    }
+
+    @Test
+    fun `should give up on a request when the CI deadline comes first`() {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { silent ->
+            // accepts the connection but never answers
+            val slow = KafkaRest(
+                URI("http://127.0.0.1:${silent.localPort}"), CLUSTER, KEY, requestTimeout = 30.seconds,
+                env = deadlineAt(NOW.plusSeconds(1)), now = { NOW },
+            )
+
+            // without the cap the request would wait its full 30 seconds
+            assertTimeoutPreemptively(10.seconds.toJavaDuration()) {
+                assertThrows<HttpTimeoutException> { slow.checkCluster() }
+            }
+        }
     }
 
     @Test
@@ -192,8 +281,39 @@ class KafkaRestTest {
         assertFalse(error.stackTraceToString().contains("MARKER"), error.stackTraceToString())
     }
 
+    @Test
+    fun `should give up on a response whose body stalls past the CI deadline`() {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { stalling ->
+            // sends the headers and one byte of a 100-byte body, then nothing until the test ends
+            val accepted = mutableListOf<Socket>()
+            thread(isDaemon = true) {
+                val socket = runCatching { stalling.accept() }.getOrNull() ?: return@thread
+                synchronized(accepted) { accepted += socket }
+                val input = socket.getInputStream().bufferedReader()
+                while (input.readLine()?.isNotEmpty() == true) Unit
+                socket.getOutputStream().apply {
+                    write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{".toByteArray())
+                    flush()
+                }
+            }
+            val slow = KafkaRest(
+                URI("http://127.0.0.1:${stalling.localPort}"), CLUSTER, KEY, requestTimeout = 30.seconds,
+                env = deadlineAt(NOW.plusSeconds(1)), now = { NOW },
+            )
+
+            try {
+                assertTimeoutPreemptively(10.seconds.toJavaDuration()) {
+                    assertThrows<HttpTimeoutException> { slow.checkCluster() }
+                }
+            } finally {
+                synchronized(accepted) { accepted.forEach { it.close() } }
+            }
+        }
+    }
+
     private companion object {
         const val CLUSTER = "lkc-fixture1"
         const val TOPIC = "e2e-intellij-1700000000-1234abcd"
+        val NOW: Instant = Instant.ofEpochSecond(1_700_000_000)
     }
 }

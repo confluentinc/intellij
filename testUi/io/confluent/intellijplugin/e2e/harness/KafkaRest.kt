@@ -8,7 +8,13 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpRequest.BodyPublishers
 import java.net.http.HttpResponse.BodyHandlers
+import java.net.http.HttpTimeoutException
+import java.time.Instant
 import java.util.Base64
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -31,6 +37,8 @@ class KafkaRest(
     val clusterId: String,
     key: KafkaApiKey,
     private val requestTimeout: Duration = 30.seconds,
+    private val env: Map<String, String> = System.getenv(),
+    private val now: () -> Instant = Instant::now,
 ) {
     private val http = HttpClient.newBuilder().connectTimeout(requestTimeout.toJavaDuration()).build()
     private val authorization = "Basic " + Base64.getEncoder().encodeToString("${key.key}:${key.secret}".toByteArray())
@@ -42,8 +50,22 @@ class KafkaRest(
         send("find cluster $clusterId", "GET", "$CLUSTERS/$clusterId")
     }
 
-    fun topicNames(): List<String> =
-        send("list topics", "GET", topics).body.path("data").map { it.path("topic_name").asText() }
+    fun topicNames(): List<String> {
+        val names = mutableListOf<String>()
+        var path = topics
+        repeat(MAX_PAGES) {
+            val page = send("list topics", "GET", path).body
+            page.path("data").mapTo(names) { it.path("topic_name").asText() }
+            val next = page.path("metadata").path("next").textValue()?.takeIf { it.isNotBlank() } ?: return names
+            val url = baseUrl.resolve(next)
+            // the request carries the API key's Authorization header with it
+            check(sameOrigin(url, baseUrl)) {
+                "Kafka REST list topics returned a next page link on another host"
+            }
+            path = next
+        }
+        error("Kafka REST list topics returned more than $MAX_PAGES pages")
+    }
 
     fun createTopic(name: String) {
         send("create topic", "POST", topics, mapOf("topic_name" to name, "partitions_count" to 1))
@@ -84,13 +106,17 @@ class KafkaRest(
 
     private fun send(step: String, method: String, path: String, body: Any? = null, allowNotFound: Boolean = false): Response {
         val publisher = body?.let { BodyPublishers.ofString(json.writeValueAsString(it)) } ?: BodyPublishers.noBody()
+        // past the deadline Semaphore kills the job before it uploads the test reports
+        val timeout = E2eConfig.capAtDeadline(
+            requestTimeout, "the Kafka REST step '$step'", env, now(), minimum = 1.seconds, reserve = Duration.ZERO,
+        )
         val request = HttpRequest.newBuilder(baseUrl.resolve(path))
-            .timeout(requestTimeout.toJavaDuration())
+            .timeout(timeout.toJavaDuration())
             .header("Authorization", authorization)
             .header("Content-Type", "application/json")
             .method(method, publisher)
             .build()
-        val response = http.send(request, BodyHandlers.ofString())
+        val response = await(http.sendAsync(request, BodyHandlers.ofString()), timeout)
         val status = response.statusCode()
         if (status !in 200..299 && !(allowNotFound && status == 404)) throw KafkaRestException(step, status)
         val text = response.body()
@@ -104,9 +130,35 @@ class KafkaRest(
         return Response(status, body)
     }
 
+    // the request timeout stops at the response headers, so a stalled body would wait until Semaphore kills the job
+    private fun <T> await(call: CompletableFuture<T>, timeout: Duration): T =
+        try {
+            call.get(timeout.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+        } catch (e: TimeoutException) {
+            call.cancel(true)
+            throw HttpTimeoutException("request timed out")
+        } catch (e: ExecutionException) {
+            throw e.cause ?: e
+        } catch (e: InterruptedException) {
+            call.cancel(true)
+            throw e
+        }
+
     companion object {
         private const val CLUSTERS = "/kafka/v3/clusters"
         private val POLL_INTERVAL = 1.seconds
+        internal const val MAX_PAGES = 50
+
+        internal fun sameOrigin(a: URI, b: URI): Boolean =
+            a.scheme.equals(b.scheme, ignoreCase = true) && a.host.equals(b.host, ignoreCase = true) &&
+                effectivePort(a) == effectivePort(b)
+
+        private fun effectivePort(uri: URI): Int = when {
+            uri.port != -1 -> uri.port
+            uri.scheme.equals("https", ignoreCase = true) -> 443
+            uri.scheme.equals("http", ignoreCase = true) -> 80
+            else -> -1
+        }
 
         /** CCloud serves Kafka REST on port 443 of the cluster's bootstrap host. */
         fun baseUrl(bootstrap: String): URI = URI("https://${bootstrap.substringBefore(':')}:443")
