@@ -158,4 +158,47 @@ class E2eCredentialsTest {
             assertFalse(printed.contains("SENTINEL"))
         }
     }
+
+    @Nested
+    inner class KafkaKey {
+
+        private val keyEnv = mapOf("CI" to "true", "E2E_KAFKA_API_KEY" to "SENTINEL-kafka-key", "E2E_KAFKA_API_SECRET" to "SENTINEL-kafka-secret")
+        private val noDotenv = Path.of("does-not-exist.env")
+
+        @Test
+        fun `should read the key and secret from the environment`() {
+            val key = E2eCredentials.kafkaKey(env = keyEnv, dotenv = noDotenv)
+
+            assertEquals("SENTINEL-kafka-key", key.key)
+            assertEquals("SENTINEL-kafka-secret", key.secret)
+        }
+
+        @Test
+        fun `should record both values for the artifact scan`() {
+            val env = mapOf("CI" to "true", "E2E_KAFKA_API_KEY" to "recorded-key", "E2E_KAFKA_API_SECRET" to "recorded-secret")
+
+            E2eCredentials.kafkaKey(env = env, dotenv = noDotenv)
+
+            assertTrue("recorded-key" in E2eCredentials.loadedSecrets())
+            assertTrue("recorded-secret" in E2eCredentials.loadedSecrets())
+        }
+
+        @Test
+        fun `should fail naming the missing secret when CI is true`() {
+            val env = mapOf("CI" to "true", "E2E_KAFKA_API_KEY" to "SENTINEL-kafka-key")
+
+            val error = assertThrows<IllegalStateException> { E2eCredentials.kafkaKey(env = env, dotenv = noDotenv) }
+
+            assertTrue(error.message!!.contains("E2E_KAFKA_API_SECRET"), error.message)
+            assertFalse(error.message!!.contains("SENTINEL-kafka-key"))
+        }
+
+        @Test
+        fun `should not print values in toString`() {
+            val printed = E2eCredentials.kafkaKey(env = keyEnv, dotenv = noDotenv).toString()
+
+            assertFalse(printed.contains("SENTINEL-kafka-key"))
+            assertFalse(printed.contains("SENTINEL-kafka-secret"))
+        }
+    }
 }

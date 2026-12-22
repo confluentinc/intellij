@@ -125,6 +125,25 @@ logs-*/
 - `missing E2E credentials: ...` on CI means `scripts/get-e2e-secrets.sh` exported nothing; its own error line in
   the prologue names the Vault field. `CCloud login failed at step '<name>' (<class>)` names the login-page step
   and Playwright's error class (`TimeoutError`: the page never showed that field); read `login-failure.png`. The error carries no cause, so the page's own message is only in the screenshot.
+- `the CCloud sign-in page refused the test user's email or password`: the secret in Vault (or `.env`) is likely
+  wrong, or the account may be locked. Later CCloud tests in the same run then fail with `an earlier test's CCloud
+  sign-in was refused`, without trying, so they don't add to the lockout count. Fix the secret before rerunning.
+  `the sign-in outcome was gone before it could be read` stops later tests the same way; read `login-failure.png`.
+- `Kafka REST <step> failed: HTTP <status>` comes from the test JVM's own topic calls, before or after the IDE.
+  - 401: the Kafka API key is wrong or belongs to another cluster than `cluster.id` in `ccloud.properties`.
+  - 403: the key lacks an ACL (see CONTRIBUTING.md, "CCloud tests"). A 403 deleting a topic fails the test too.
+  - 404: `cluster.id` names no cluster on the bootstrap host.
+  - `the response body isn't JSON`: something other than Kafka REST answered, such as a proxy.
+- `<n> test topics younger than a day remain on <id>`: more than 80 of this suite's topics are left (the tool
+  window lists 100), likely from concurrent runs or failed deletes. Delete the stray `e2e-intellij-` topics.
+- `topic <name> listed no partition within <time>`: CCloud accepted the create but didn't finish it in time.
+  Rerun; the topic is deleted either way. `the record failed with error_code <n>`: the produce request got
+  through, but the broker refused the record.
+- `topic <name> not listed under <cluster>`: the topic exists, but the tree doesn't show it under the cluster
+  named in `ccloud.properties`. `cluster node shown: false` means no node starts with `cluster.name`; otherwise
+  check that `cluster.name` and `cluster.id` name the same cluster.
+- `[e2e] could not delete topic <name>` (or `could not sweep topic`) doesn't fail the test. The next run's sweep
+  deletes the topic once it's a day old.
 
 **Harmless noise** (in every passing run, local and CI, CCloud tests included, on IDE 2026.3.1; re-check this
 list whenever `testUi/ide.properties` changes):

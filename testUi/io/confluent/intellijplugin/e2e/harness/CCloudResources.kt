@@ -9,6 +9,7 @@ import kotlin.io.path.readText
 class CCloudResources(
     val environmentName: String,
     val clusterName: String,
+    val clusterId: String,
     val kafkaBootstrap: String,
     val schemaRegistryEndpoint: String,
 ) {
@@ -32,6 +33,7 @@ class CCloudResources(
             return CCloudResources(
                 environmentName = value("environment.name", "E2E_ENVIRONMENT_NAME"),
                 clusterName = value("cluster.name", "E2E_KAFKA_CLUSTER_NAME"),
+                clusterId = value("cluster.id", "E2E_KAFKA_CLUSTER_ID"),
                 kafkaBootstrap = value("kafka.bootstrap", "E2E_KAFKA_BOOTSTRAP"),
                 schemaRegistryEndpoint = value("schema-registry.endpoint", "E2E_SR_ENDPOINT"),
             )
