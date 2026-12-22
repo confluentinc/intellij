@@ -1,0 +1,28 @@
+# Checks binary compatibility against the oldest supported IDE and the newest release/EAP builds.
+# Runs weekly, or on demand from the `plugin-verifier` task in Semaphore (see service.yml).
+version: v1.0
+name: plugin-verifier
+agent:
+  machine:
+    type: s1-prod-ubuntu24-04-amd64-1
+
+execution_time_limit:
+  hours: 1
+
+blocks:
+  - name: "Plugin Verifier"
+    task:
+      prologue:
+        commands:
+          - checkout
+          - . vault-setup --version v3 --role intellij
+          # Restore only: storing from here could put several GB of verifier IDEs in the shared Gradle cache
+          - make ci-sem-cache-restore
+      jobs:
+        - name: "Plugin Verifier"
+          commands:
+            - make verify-plugin
+      epilogue:
+        always:
+          commands:
+            - artifact push job build/reports/pluginVerifier || true

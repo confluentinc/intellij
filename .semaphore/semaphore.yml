@@ -39,7 +39,6 @@ global_job_config:
 
 blocks:
   - name: "Build, Test, Release"
-    dependencies: []
     run:
       # don't run the build or unit tests on non-functional changes...
       when: "change_in('/', {exclude: ['/.deployed-versions/', '.github/'], default_branch: 'main'})"
@@ -54,20 +53,6 @@ blocks:
           commands:
             - make build
             - make test
-
-  - name: "Plugin Verifier"
-    dependencies: []
-    run:
-      when: "change_in(['/src/', '/resources/', '/build.gradle.kts', '/gradle/'], {default_branch: 'main'})"
-    task:
-      jobs:
-        - name: "Plugin Verifier"
-          commands:
-            - make verify-plugin
-      epilogue:
-        on_fail:
-          commands:
-            - artifact push job build/reports/pluginVerifier || true
 
 after_pipeline:
   task:
