@@ -51,8 +51,8 @@ run() {
       -Pkotlin.compiler.execution.strategy=in-process "$@"
 }
 
-# display and recording apply to the IDE under test, not to the build's own IDE
-test_opts=(-e E2E_ENABLE_RECORDING="${E2E_ENABLE_RECORDING:-}" -e E2E_ENABLE_DISPLAY="${E2E_ENABLE_DISPLAY:-}")
+# display and video apply to the IDE under test, not to the build's own IDE
+test_opts=(-e E2E_VIDEO="${E2E_VIDEO:-}" -e E2E_ENABLE_DISPLAY="${E2E_ENABLE_DISPLAY:-}")
 [ "${E2E_ENABLE_DISPLAY:-}" = "1" ] && test_opts+=(-p 127.0.0.1:5900:5900)
 # reproduces CI's job deadline locally (see E2eConfig.capAtDeadline); empty means none
 test_opts+=(-e E2E_DEADLINE_EPOCH="${E2E_DEADLINE_EPOCH:-}")

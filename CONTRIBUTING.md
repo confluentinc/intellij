@@ -105,7 +105,9 @@ Docker volume. Docker needs about 4 GB of free memory; the script warns when it 
 To watch or record a run:
 
 - `E2E_ENABLE_DISPLAY=1 make test-ui`: then `open vnc://localhost:5900` (password `e2e`) for a live, view-only window.
-- `E2E_ENABLE_RECORDING=1 make test-ui`: saves `build/reports/e2e/recording.mp4`.
+- `E2E_VIDEO=on make test-ui`: saves each test's screen as `recording.mp4` in its artifacts folder, cut to the part
+  where the IDE is on screen. `E2E_VIDEO=retain-on-failure` keeps only failed tests' recordings, as CI does. The
+  values follow Playwright's `video` option. The secret scan can't read video, so watch a clip before sharing it.
 
 Each test's artifacts land in `build/reports/e2e/<test>/`: `end-state.png`, and on failure a `driverError` screenshot
 plus `ui-hierarchy/ui.html` under `logs-*/`, next to the IDE's `idea.log`.

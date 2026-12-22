@@ -151,18 +151,19 @@ build-plugin: setup-sdk
 test: setup-sdk
 	$(GRADLE) test -Dorg.gradle.console=plain
 
-# UI smoke tests: in a Linux container locally, directly on the CI agent (IDE Starter starts its own Xvfb).
+# UI smoke tests: in a Linux container locally, directly on the CI agent. with-display.sh starts a shared Xvfb when
+# E2E_VIDEO needs one to record; otherwise IDE Starter starts its own per IDE.
 # Pass Gradle arguments with TEST_UI_ARGS, e.g. make test-ui TEST_UI_ARGS='--tests "*SmokeTest"'
 .PHONY: test-ui
 ifeq ($(CI),true)
 # CI compiles in a Gradle run of its own, with no daemons, so the compiler's memory is freed before the IDE
 # starts (the 8 GB agent ran out of memory otherwise)
-TEST_UI_GRADLE = $(GRADLE) --no-daemon -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.console=plain $(PR_GRADLE_ARGS)
+TEST_UI_GRADLE_FLAGS = --no-daemon -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.console=plain $(PR_GRADLE_ARGS)
 # the secrets prologue exports these for the tests; the searchable-options IDE that buildPlugin starts doesn't need them
 E2E_SECRET_NAMES := E2E_USERNAME E2E_PASSWORD E2E_KAFKA_API_KEY E2E_KAFKA_API_SECRET E2E_SR_API_KEY E2E_SR_API_SECRET
 test-ui: setup-sdk
-	(unset $(E2E_SECRET_NAMES); $(TEST_UI_GRADLE) buildPlugin testUiClasses)
-	$(TEST_UI_GRADLE) testUi -PskipE2eHarnessTests=true $(TEST_UI_ARGS)
+	(unset $(E2E_SECRET_NAMES); $(GRADLE) $(TEST_UI_GRADLE_FLAGS) buildPlugin testUiClasses)
+	$(SDKMAN_INIT) && testUi/docker/with-display.sh ./gradlew $(TEST_UI_GRADLE_FLAGS) testUi -PskipE2eHarnessTests=true $(TEST_UI_ARGS)
 else
 test-ui:
 	testUi/docker/run.sh $(TEST_UI_ARGS)

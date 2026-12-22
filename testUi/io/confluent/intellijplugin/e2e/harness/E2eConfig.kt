@@ -21,6 +21,9 @@ object E2eConfig {
     /** [E2eCiServer]'s wait for an artifact copy in progress when a test ends, before [timeout] scales it. */
     val ARTIFACT_COPY_TIMEOUT = 30.seconds
 
+    /** [E2eVideo]'s wait for ffmpeg to finish a recording when the IDE closes, before [timeout] scales it. */
+    val VIDEO_STOP_TIMEOUT = 10.seconds
+
     internal const val DEADLINE = "E2E_DEADLINE_EPOCH"
     // the secret scan reads every artifact, heap dumps included
     private val SCAN_MARGIN = 1.minutes
@@ -48,7 +51,8 @@ object E2eConfig {
         env: Map<String, String> = System.getenv(),
         now: Instant = Instant.now(),
         minimum: Duration = MIN_RUN,
-        reserve: Duration = timeout(CLOSE_IDE_TIMEOUT + ERROR_REPORTS_TIMEOUT + ARTIFACT_COPY_TIMEOUT, env) + SCAN_MARGIN,
+        reserve: Duration =
+            timeout(CLOSE_IDE_TIMEOUT + VIDEO_STOP_TIMEOUT + ERROR_REPORTS_TIMEOUT + ARTIFACT_COPY_TIMEOUT, env) + SCAN_MARGIN,
     ): Duration {
         val deadline = env[DEADLINE]?.takeIf { it.isNotBlank() } ?: return budget
         val epoch = checkNotNull(deadline.toLongOrNull()) { "$DEADLINE is not epoch seconds: $deadline" }

@@ -26,4 +26,21 @@ class ConfigSeedTest {
 
         assertTrue(configDir.resolve(".ce_migration_attempted").exists())
     }
+
+    @Test
+    fun `should hide the plugin's notification balloons`(@TempDir configDir: Path) {
+        val expected = javaClass.getResourceAsStream("/fixtures/config/notifications.xml")!!
+            .bufferedReader().readText().trim()
+
+        ConfigSeed.write(configDir)
+
+        assertEquals(expected, configDir.resolve("options/notifications.xml").readText())
+    }
+
+    @Test
+    fun `should hide a notification group the plugin declares`() {
+        val pluginXml = Path.of("resources/META-INF/plugin.xml").readText()
+
+        assertTrue(pluginXml.contains("""<notificationGroup id="${ConfigSeed.NOTIFICATION_GROUP}""""))
+    }
 }

@@ -92,6 +92,26 @@ class SecretScanTest {
     }
 
     @Test
+    fun `should delete a recording when another file leaked a secret`(@TempDir dir: Path) {
+        dir.resolve("idea.log").writeText("password=$secret")
+        dir.resolve("recording.mp4").writeText("frames")
+
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), failure = null, filesMayChange = false)
+
+        assertEquals("secret value found in test artifacts, files deleted: idea.log, recording.mp4", outcome?.message)
+        assertFalse(dir.resolve("recording.mp4").exists())
+    }
+
+    @Test
+    fun `should keep a recording when nothing leaked`(@TempDir dir: Path) {
+        dir.resolve("recording.mp4").writeText("frames")
+
+        SecretScan.checkArtifacts(dir, listOf(secret), failure = null, filesMayChange = false)
+
+        assertTrue(dir.resolve("recording.mp4").exists())
+    }
+
+    @Test
     fun `should report a file it cannot read`(@TempDir dir: Path) {
         val locked = dir.resolve("locked.log").apply { writeText("unknown content") }
         locked.toFile().setReadable(false)

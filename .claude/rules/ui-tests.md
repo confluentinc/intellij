@@ -47,9 +47,11 @@ The CCloud test user, its org, and the org's API rate limits are shared with oth
 - **Credentials come from `E2eCredentials`**, read before `ConfluentIde.run`, which then scans the test's
   artifacts for every secret it loaded. The username may appear in artifacts; no other secret may. The scan
   doesn't cover the Gradle console (the job log), which echoes each test's stderr, so never print a credential.
+  It can't read `recording.mp4` either, so never put a secret on screen.
 - **Drive the login page only through `CCloudLogin`, with each page action inside its `step`.** `step` turns a
   Playwright error into one that names the step and holds no value, because Playwright's own messages quote
-  what was typed. Never rethrow or log a Playwright exception, and don't turn on Playwright tracing or video.
+  what was typed. Never rethrow or log a Playwright exception, and don't turn on Playwright's own tracing or
+  video (the browser's, not `E2E_VIDEO`).
 - **Clean up what you create.** A test that creates CCloud resources names them with the `e2e-intellij-` prefix
   and a random suffix, and deletes them in a `finally`. For topics, use `TestTopic.withNew` (Kafka REST with the
   E2E Kafka API key), which deletes the topic after its block and sweeps stale ones. Never print a REST response
