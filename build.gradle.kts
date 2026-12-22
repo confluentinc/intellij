@@ -1,5 +1,7 @@
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 rootProject.extensions.add("gradle.version", "8.14.3")
@@ -88,16 +90,29 @@ repositories {
     maven("https://packages.confluent.io/maven/")
 }
 
+// Oldest supported IDE: the build target, which also sets since-build
+val minimumIdeVersion = "2026.1"
+
 intellijPlatform {
     pluginConfiguration {
         name = "Confluent"
+    }
+    pluginVerification {
+        failureLevel = listOf(FailureLevel.COMPATIBILITY_PROBLEMS, FailureLevel.MISSING_DEPENDENCIES)
+        // Our legacy com.intellij.* plugin ID trips these structure checks; they aren't compatibility problems.
+        freeArgs = listOf("-mute", "ForbiddenPluginIdPrefix,TemplateWordInPluginId")
+        ides {
+            create(IntelliJPlatformType.IntellijIdea, minimumIdeVersion)
+            // Latest build of every IntelliJ IDEA release line since then, including EAP
+            select()
+        }
     }
 }
 
 dependencies {
     intellijPlatform {
         jetbrainsRuntime()
-        intellijIdea("2026.1") { useInstaller.set(true) }
+        intellijIdea(minimumIdeVersion) { useInstaller.set(true) }
 
         bundledPlugin("com.intellij.modules.json")
         bundledPlugin("com.intellij.microservices.jvm")

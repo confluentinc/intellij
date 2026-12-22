@@ -41,6 +41,10 @@ semaphore:
           required: false
           description: |
             The previous release tag (e.g., 'v0.1.0') to compare against when generating release notes. If not provided, will use the latest (non-prerelease) GitHub Release.
+    - name: plugin-verifier
+      branch: main
+      at: 0 12 * * 1 # Mondays at 12:00 UTC
+      pipeline_file: .semaphore/plugin-verifier.yml
   managed_sections:
     - version
     - name
