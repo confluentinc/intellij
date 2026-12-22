@@ -1,0 +1,4 @@
+{
+  "kind": "KafkaPartitionList",
+  "data": [{ "partition_id": 0 }]
+}

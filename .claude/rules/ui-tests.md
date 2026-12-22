@@ -39,9 +39,9 @@ in the `/intellij-ui-tests` skill; this file is what every test must follow.
 
 The CCloud test user, its org, and the org's API rate limits are shared with other Confluent E2E suites.
 
-- **Pin resources by exact name, and assert a single match.** Names come from `CCloudResources.load()` (the
-  checked-in `ccloud.properties`, which a contributor's `.env` can override), never "the first environment" or a
-  hardcoded ID.
+- **Pin resources by exact name, and assert a single match.** Names and IDs come from `CCloudResources.load()`
+  (the checked-in `ccloud.properties`, which a contributor's `.env` can override), never "the first environment"
+  or an ID in the test.
 - **One sign-in per IDE launch, and no retries.** Don't wrap a sign-in or a CCloud call in a retry loop: the
   plugin's `CCloudRestClient` already retries rate-limited requests, and a run that is still rate-limited fails.
 - **Credentials come from `E2eCredentials`**, read before `ConfluentIde.run`, which then scans the test's
@@ -51,4 +51,6 @@ The CCloud test user, its org, and the org's API rate limits are shared with oth
   Playwright error into one that names the step and holds no value, because Playwright's own messages quote
   what was typed. Never rethrow or log a Playwright exception, and don't turn on Playwright tracing or video.
 - **Clean up what you create.** A test that creates CCloud resources names them with the `e2e-intellij-` prefix
-  and a random suffix, and deletes them in a `finally`.
+  and a random suffix, and deletes them in a `finally`. For topics, use `TestTopic.withNew` (Kafka REST with the
+  E2E Kafka API key), which deletes the topic after its block and sweeps stale ones. Never print a REST response
+  body: it can quote the request.

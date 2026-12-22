@@ -1,0 +1,4 @@
+{
+  "kind": "KafkaTopicList",
+  "data": [{ "topic_name": "orders" }, { "topic_name": "e2e-intellij-1700000000-1234abcd" }]
+}

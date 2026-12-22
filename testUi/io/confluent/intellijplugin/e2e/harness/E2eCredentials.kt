@@ -11,13 +11,20 @@ class CCloudUser(val username: String, val password: String) {
     override fun toString() = "CCloudUser(<redacted>)"
 }
 
+/** A CCloud Kafka API key. Not a data class, so its values never reach a log through `toString`. */
+class KafkaApiKey(val key: String, val secret: String) {
+    override fun toString() = "KafkaApiKey(<redacted>)"
+}
+
 private const val USERNAME = "E2E_USERNAME"
 private const val PASSWORD = "E2E_PASSWORD"
+private const val KAFKA_API_KEY = "E2E_KAFKA_API_KEY"
+private const val KAFKA_API_SECRET = "E2E_KAFKA_API_SECRET"
 
 /** Every secret the CCloud tests read; the IDE under test must never see them. */
 val E2E_SECRET_NAMES: List<String> = listOf(
     USERNAME, PASSWORD,
-    "E2E_KAFKA_API_KEY", "E2E_KAFKA_API_SECRET",
+    KAFKA_API_KEY, KAFKA_API_SECRET,
     "E2E_SR_API_KEY", "E2E_SR_API_SECRET",
 )
 
@@ -53,6 +60,13 @@ object E2eCredentials {
         val values = resolve(listOf(USERNAME, PASSWORD), env, dotenv)
         loaded += values.getValue(PASSWORD)
         return CCloudUser(values.getValue(USERNAME), values.getValue(PASSWORD))
+    }
+
+    /** Reads the Kafka API key the same way as [ccloudUser]; records both values, since the key names an account. */
+    fun kafkaKey(env: Map<String, String> = System.getenv(), dotenv: Path = Path.of(".env")): KafkaApiKey {
+        val values = resolve(listOf(KAFKA_API_KEY, KAFKA_API_SECRET), env, dotenv)
+        loaded += values.values
+        return KafkaApiKey(values.getValue(KAFKA_API_KEY), values.getValue(KAFKA_API_SECRET))
     }
 
     private fun resolve(names: List<String>, env: Map<String, String>, dotenv: Path): Map<String, String> {
