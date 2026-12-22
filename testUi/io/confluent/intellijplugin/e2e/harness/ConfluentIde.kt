@@ -29,6 +29,8 @@ object ConfluentIde {
     const val PLUGIN_ID = "com.intellij.bigdatatools.kafka"
     private const val ULTIMATE_MODULE = "com.intellij.modules.ultimate"
     private const val IDE_HEAP_MB = 1536
+    // a cold CI agent can index for minutes; the default runTimeout leaves block at least 3 minutes after this
+    private val INDICATORS_TIMEOUT = 5.minutes
 
     init {
         E2eCiServer.install()
@@ -43,12 +45,14 @@ object ConfluentIde {
     @OptIn(ExperimentalPathApi::class)
     fun run(
         testInfo: TestInfo,
-        runTimeout: Duration = 15.minutes,
+        runTimeout: Duration = 8.minutes,
         block: Driver.() -> Unit,
     ) {
         E2eConfig.desktopRunProblem()?.let { error(it) }
         val testName = E2eConfig.testName(testInfo)
         val reportsDir = E2eConfig.reportsDir(testName).also { it.deleteRecursively() }
+        // cleared by the secret scan at the end; a run killed before then keeps its artifacts out of CI
+        SecretScan.markPending(reportsDir)
         val collector = ArtifactCollector(reportsDir)
         val zip = PluginZip.resolve()
         val expectedVersion = PluginZip.version(zip)
@@ -68,10 +72,12 @@ object ConfluentIde {
 
         E2eCiServer.start(collector)
         val outcome = runCatching {
-            val ide = context.runIdeWithDriver(runTimeout = E2eConfig.timeout(runTimeout))
+            // after newContext, which can spend minutes downloading the IDE
+            val budget = E2eConfig.capAtDeadline(E2eConfig.timeout(runTimeout), "the IDE for $testName")
+            val ide = context.runIdeWithDriver(runTimeout = budget)
             try {
-                ide.useDriverAndCloseIde(closeIdeTimeout = E2eConfig.timeout(1.minutes)) {
-                    waitForIndicators(E2eConfig.timeout(5.minutes))
+                ide.useDriverAndCloseIde(closeIdeTimeout = E2eConfig.timeout(E2eConfig.CLOSE_IDE_TIMEOUT)) {
+                    waitForIndicators(E2eConfig.timeout(INDICATORS_TIMEOUT))
                     checkPluginUnderTest(expectedVersion)
                     block()
                     saveEndState(collector)
@@ -81,14 +87,20 @@ object ConfluentIde {
             }
         }
         // the IDE reports its errors to the CIServer only after it exits
-        val failure = combineFailures(outcome.exceptionOrNull(), E2eCiServer.finish())
+        val finished = E2eCiServer.finish()
+        val failure = combineFailures(outcome.exceptionOrNull(), finished.pluginFailures)
         // a leaked secret leads, even over a skip, so it can't pass unnoticed
-        SecretScan.checkArtifacts(reportsDir, E2eCredentials.loadedSecrets(), failure)?.let { throw it }
+        SecretScan.checkArtifacts(
+            reportsDir,
+            E2eCredentials.loadedSecrets(),
+            failure,
+            filesMayChange = finished.copyStillRunning,
+        )?.let { throw it }
     }
 
     // a forced kill after a hung exit skips Starter's own wait for the IDE's error reports and logs
     private fun awaitErrorReports(ide: BackgroundRun) {
-        runBlocking { withTimeoutOrNull(E2eConfig.timeout(2.minutes)) { ide.startResult.join() } }
+        runBlocking { withTimeoutOrNull(E2eConfig.timeout(E2eConfig.ERROR_REPORTS_TIMEOUT)) { ide.startResult.join() } }
             ?: logError("[e2e] the IDE's error reports and logs did not arrive; plugin errors may be missing")
     }
 

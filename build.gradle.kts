@@ -289,6 +289,9 @@ tasks {
             events(TestLogEvent.FAILED, TestLogEvent.SKIPPED, TestLogEvent.STANDARD_ERROR)
             exceptionFormat = TestExceptionFormat.FULL
         }
+        // CI publishes the JUnit XML; SecretScan checks each test's failure text but can't reach its output
+        reports.junitXml.includeSystemOutLog = false
+        reports.junitXml.includeSystemErrLog = false
         // each test launches a full IDE; this JVM only drives it, so keep its heap small to leave room for it
         maxParallelForks = 1
         maxHeapSize = "512m"

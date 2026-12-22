@@ -4,8 +4,11 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import java.nio.file.Path
+import java.time.Instant
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class E2eConfigTest {
 
@@ -33,6 +36,93 @@ class E2eConfigTest {
             val timeout = E2eConfig.timeout(5.minutes, mapOf("CI" to "false"))
 
             assertEquals(5.minutes, timeout)
+        }
+    }
+
+    @Nested
+    inner class CapAtDeadline {
+
+        private val now = Instant.parse("2026-12-21T12:00:00Z")
+
+        private fun deadlineIn(minutes: Int) =
+            mapOf("CI" to "true", "E2E_DEADLINE_EPOCH" to (now.epochSecond + minutes * 60).toString())
+
+        @Test
+        fun `should keep the budget when no deadline is set`() {
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the IDE", mapOf("CI" to "true"), now)
+
+            assertEquals(10.minutes, budget)
+        }
+
+        @Test
+        fun `should keep the budget when the deadline is blank`() {
+            val env = mapOf("CI" to "true", "E2E_DEADLINE_EPOCH" to "")
+
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the IDE", env, now)
+
+            assertEquals(10.minutes, budget)
+        }
+
+        @Test
+        fun `should keep the budget when the deadline leaves more`() {
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(30), now)
+
+            assertEquals(10.minutes, budget)
+        }
+
+        @Test
+        fun `should cap the budget at the deadline less the scaled teardown time`() {
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(12), now)
+
+            assertEquals(4.minutes, budget)
+        }
+
+        @Test
+        fun `should allow a run of exactly the minimum length`() {
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(10), now)
+
+            assertEquals(2.minutes, budget)
+        }
+
+        @Test
+        fun `should keep a budget under the minimum when the deadline is far off`() {
+            val budget = E2eConfig.capAtDeadline(90.seconds, "the install", deadlineIn(60), now)
+
+            assertEquals(90.seconds, budget)
+        }
+
+        @Test
+        fun `should give a wait inside a running IDE whatever time is left above its minimum`() {
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the wait", deadlineIn(9), now, minimum = 1.seconds)
+
+            assertEquals(1.minutes, budget)
+        }
+
+        @Test
+        fun `should refuse when too little time is left`() {
+            val error = assertThrows<IllegalStateException> {
+                E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(8), now)
+            }
+
+            assertEquals("the CI job has 480s left, too little to start the IDE", error.message)
+        }
+
+        @Test
+        fun `should report no time left once the deadline has passed`() {
+            val error = assertThrows<IllegalStateException> {
+                E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(-1), now)
+            }
+
+            assertEquals("the CI job has 0s left, too little to start the IDE", error.message)
+        }
+
+        @Test
+        fun `should reject a deadline that is not a number`() {
+            val env = mapOf("E2E_DEADLINE_EPOCH" to "soon")
+
+            val error = assertThrows<IllegalStateException> { E2eConfig.capAtDeadline(10.minutes, "the IDE", env, now) }
+
+            assertTrue(error.message!!.contains("E2E_DEADLINE_EPOCH"), error.message)
         }
     }
 

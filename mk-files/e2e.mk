@@ -8,7 +8,7 @@ E2E_REPORTS_DIR ?= build/reports/e2e
 E2E_HARNESS_PACKAGE := io.confluent.intellijplugin.e2e.harness
 E2E_ARCHIVE := e2e-linux-x64-$(E2E_IDE_VERSION).tgz
 # heap dumps can hold the signed-in IDE's OAuth tokens, which the secret scan can't recognize; a test dir holding
-# SecretScan.INCOMPLETE_MARKER kept files the scan couldn't delete (GNU tar, as on the CI agent)
+# SecretScan.INCOMPLETE_MARKER was never cleared by the scan (GNU tar, as on the CI agent)
 E2E_ARCHIVE_EXCLUDES := --exclude='*.hprof' --exclude-tag-all=SCAN-INCOMPLETE
 
 .PHONY: ci-e2e-install-deps
@@ -28,6 +28,7 @@ ci-e2e-publish:
 .PHONY: ci-e2e-archive
 ci-e2e-archive:
 	@if [ -d $(E2E_REPORTS_DIR) ]; then \
+		find $(E2E_REPORTS_DIR) -name SCAN-INCOMPLETE | sed 's|/SCAN-INCOMPLETE$$| left out of the artifact: its secret scan never cleared it|'; \
 		tar -czf $(E2E_ARCHIVE) $(E2E_ARCHIVE_EXCLUDES) -C $(dir $(E2E_REPORTS_DIR)) $(notdir $(E2E_REPORTS_DIR)); \
 	else \
 		echo "No UI test reports in $(E2E_REPORTS_DIR), skipping artifacts"; \
