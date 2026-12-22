@@ -133,8 +133,11 @@ E2E_SR_API_SECRET=...
 ```
 
 The account must sign in with an email and password, since the test types them into the login page; an SSO or MFA
-login won't work. The sign-in test needs only `E2E_USERNAME` and `E2E_PASSWORD`. The API keys are for tests that read
-from Kafka or Schema Registry.
+login won't work. The sign-in test needs only `E2E_USERNAME` and `E2E_PASSWORD`. The consume test also needs
+`E2E_KAFKA_API_KEY` and `E2E_KAFKA_API_SECRET`, for a key on the cluster in `ccloud.properties`: it creates a topic named
+`e2e-intellij-<time>-<random>`, produces one record, and deletes the topic, and it deletes any such topic more than a day
+old. A service account's key needs CREATE, DELETE, DESCRIBE, and WRITE on topics with the prefix `e2e-intellij-`, and
+DESCRIBE on the cluster. The signed-in user must be able to read that cluster's topics.
 
 The resource names the tests look for are checked in at `testUi/resources/e2e/ccloud.properties`. To use your own
 environment and cluster, override any of them in the same `.env`:
@@ -142,6 +145,7 @@ environment and cluster, override any of them in the same `.env`:
 ```bash
 E2E_ENVIRONMENT_NAME=...   # must be the only environment with this name
 E2E_KAFKA_CLUSTER_NAME=...
+E2E_KAFKA_CLUSTER_ID=...   # lkc-..., the cluster the Kafka API key belongs to
 E2E_KAFKA_BOOTSTRAP=...    # host:port
 E2E_SR_ENDPOINT=...        # https://...
 ```
@@ -152,10 +156,10 @@ Without credentials, the CCloud tests are skipped locally and the rest still run
 #### Rotating the E2E secrets
 
 The credentials belong to Confluent's E2E test user, which the VS Code extension's E2E tests share. These tests use
-its `intellij-test-env` environment, plus that environment's `aws-cluster` Kafka cluster and Schema Registry.
+its `intellij-test-env` environment, plus that environment's `test-cluster` Kafka cluster and Schema Registry.
 Rotate them once a year, or right away if a value leaks:
 
-1. In the Confluent Cloud console, create a Kafka API key for `aws-cluster` and a Schema Registry API key for
+1. In the Confluent Cloud console, create a Kafka API key for `test-cluster` and a Schema Registry API key for
    `intellij-test-env`, with the same owner and permissions as the keys they replace.
 2. To rotate the password, reset the test user's password, and tell the VS Code extension's maintainers, since
    their tests sign in as the same user.
