@@ -23,6 +23,8 @@ object CCloudLogin {
     private val CALLBACK_TIMEOUT = 4.minutes
     private val INSTALL_TIMEOUT = 10.minutes
     private const val SCREENSHOT = "login-failure.png"
+    // its own, since the page default is whatever the last step set, up to the callback wait
+    private val SCREENSHOT_TIMEOUT = 10.seconds
     private const val COMPLETE = "Authentication Complete"
     private const val FAILED = "Authentication Failed"
 
@@ -51,15 +53,16 @@ object CCloudLogin {
     }
 
     /** Signs [user] in at [authorizeUrl]; on failure saves a masked screenshot in [reportsDir]. */
-    fun signIn(authorizeUrl: String, user: CCloudUser, reportsDir: Path) {
+    fun signIn(authorizeUrl: String, user: CCloudUser, reportsDir: Path, env: Map<String, String> = System.getenv()) {
         Playwright.create(playwrightOptions()).use { playwright ->
             playwright.chromium().launch().use { browser ->
                 browser.newContext().use { context ->
-                    val page = context.newPage().apply { setDefaultTimeout(PAGE_TIMEOUT.millis) }
+                    val page = context.newPage()
                     try {
-                        completeSignIn(page, authorizeUrl, user)
-                    } catch (e: AssertionError) {
-                        saveScreenshot(page, reportsDir)?.let(e::addSuppressed)
+                        completeSignIn(page, authorizeUrl, user, env)
+                    } catch (e: Throwable) {
+                        // AssertionError is an Error, but not one like OutOfMemoryError that a screenshot can't help
+                        if (e is Exception || e is AssertionError) saveScreenshot(page, reportsDir)?.let(e::addSuppressed)
                         throw e
                     }
                 }
@@ -67,21 +70,24 @@ object CCloudLogin {
         }
     }
 
-    private fun completeSignIn(page: Page, authorizeUrl: String, user: CCloudUser) {
-        step("open the sign-in page") { page.navigate(authorizeUrl) }
-        step("enter the email") { page.fill("[name=email]", user.username) }
-        step("submit the email") { page.click("[type=submit]") }
-        step("enter the password") { page.fill("[name=password]", user.password) }
+    private fun completeSignIn(page: Page, authorizeUrl: String, user: CCloudUser, env: Map<String, String>) {
+        // each step gets its budget, or less when the CI job's deadline is nearer, but never 0, which Playwright reads
+        // as no timeout
+        fun <T> pageStep(name: String, budget: Duration = PAGE_TIMEOUT, block: () -> T): T {
+            val timeout = E2eConfig.capAtDeadline(budget, "the sign-in step '$name'", env, minimum = 1.seconds)
+            page.setDefaultTimeout(timeout.millis)
+            return step(name, block)
+        }
+        pageStep("open the sign-in page") { page.navigate(authorizeUrl) }
+        pageStep("enter the email") { page.fill("[name=email]", user.username) }
+        pageStep("submit the email") { page.click("[type=submit]") }
+        pageStep("enter the password") { page.fill("[name=password]", user.password) }
         // the callback holds its response until the IDE's token exchange ends, so don't wait for that navigation here
-        step("submit the password") { page.click("[type=submit]", Page.ClickOptions().setNoWaitAfter(true)) }
-        val heading = step("wait for the IDE's callback page") {
+        pageStep("submit the password") { page.click("[type=submit]", Page.ClickOptions().setNoWaitAfter(true)) }
+        val heading = pageStep("wait for the IDE's callback page", E2eConfig.timeout(CALLBACK_TIMEOUT, env)) {
             val outcome = page.locator("h1", Page.LocatorOptions().setHasText(COMPLETE))
                 .or(page.locator("h1", Page.LocatorOptions().setHasText(FAILED)))
-            // the IDE serving the callback stops at the deadline; any time left before it will do, but not 0, which
-            // Playwright reads as no timeout
-            val timeout =
-                E2eConfig.capAtDeadline(E2eConfig.timeout(CALLBACK_TIMEOUT), "the callback wait", minimum = 1.seconds)
-            outcome.waitFor(Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE).setTimeout(timeout.millis))
+            outcome.waitFor(Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE))
             outcome.first().textContent().orEmpty().trim()
         }
         if (heading != COMPLETE) throw AssertionError("the IDE's callback page says \"$heading\"; see $SCREENSHOT")
@@ -101,6 +107,7 @@ object CCloudLogin {
             Page.ScreenshotOptions()
                 .setPath(reportsDir.resolve(SCREENSHOT))
                 .setFullPage(true)
+                .setTimeout(SCREENSHOT_TIMEOUT.millis)
                 .setMask(listOf(page.locator("[name=email]"), page.locator("[name=password]"))),
         )
     }.exceptionOrNull()?.let { AssertionError("could not save $SCREENSHOT: ${it.javaClass.simpleName}") }

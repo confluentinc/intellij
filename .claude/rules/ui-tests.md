@@ -21,7 +21,7 @@ in the `/intellij-ui-tests` skill; this file is what every test must follow.
   page object under `e2e/objects/`, never inline in the test.
 - **Wrap the body in `ConfluentIde.run(testInfo) { ... }`.** It checks the plugin loaded from the zip, saves
   the artifacts, and fails the test on plugin errors. Don't launch Starter directly.
-- **Keep the default `runTimeout` unless the test needs more.** `ConfluentIde.run` gives the IDE 6 minutes
+- **Keep the default `runTimeout` unless the test needs more.** `ConfluentIde.run` gives the IDE 8 minutes
   (doubled on CI). On CI it also cuts the run short so the test, its teardown, and the secret scan end before
   the job's time limit, which every test in the job shares; a longer `runTimeout` takes time from the tests
   after it.

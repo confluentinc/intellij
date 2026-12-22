@@ -8,6 +8,10 @@ import org.kodein.di.DI
 import org.kodein.di.bindSingleton
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+import kotlin.time.Duration
 
 // don't override isBuildRunningOnCI: Starter then logs the IDE's full environment, CCloud test secrets included
 
@@ -20,7 +24,7 @@ object E2eCiServer : CIServer by NoCIServer {
     private var publisher: ((Path, String) -> String?)? = null
     private val pluginFailures = CopyOnWriteArrayList<String>()
     // held for a whole copy, so finish(), and the secret scan after it, wait for a copy in progress
-    private val publishing = Any()
+    private val publishing = ReentrantLock()
 
     /** Makes Starter report to this server instead of its default, which only logs. */
     fun install() {
@@ -39,16 +43,30 @@ object E2eCiServer : CIServer by NoCIServer {
         publisher = publish
     }
 
-    /** Ends the current test and returns the plugin failures the IDE reported during it. */
-    fun finish(): List<String> {
-        synchronized(publishing) { publisher = null }
-        return pluginFailures.toList()
+    /** How a test ended: the plugin failures the IDE reported, and whether an artifact copy outlasted the wait. */
+    class Finished(val pluginFailures: List<String>, val copyStillRunning: Boolean)
+
+    /** Ends the current test, waiting up to [copyWait] for an artifact copy in progress. */
+    fun finish(copyWait: Duration = E2eConfig.timeout(E2eConfig.ARTIFACT_COPY_TIMEOUT)): Finished {
+        // first, so no copy starts from here on; one already running keeps the publisher it read
+        publisher = null
+        val locked = try {
+            publishing.tryLock(copyWait.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        if (locked) publishing.unlock() else logError("[e2e] an artifact copy was still running after $copyWait")
+        return Finished(pluginFailures.toList(), copyStillRunning = !locked)
     }
 
     // artifactPath is Starter's per-test folder; the collector's dir is already per test, so it's dropped
     override fun publishArtifact(source: Path, artifactPath: String, artifactName: String) {
-        val problem = synchronized(publishing) {
-            val current = publisher ?: return logError("[e2e] artifact published after the test ended, not copied: $source")
+        val late = "[e2e] artifact published after the test ended, not copied: $source"
+        // read before waiting for the lock, so a copy queued behind a slow one can't land in the next test's dir
+        val current = publisher ?: return logError(late)
+        val problem = publishing.withLock {
+            if (publisher !== current) return logError(late)
             current(source, artifactName)
         }
         problem?.let { logError("[e2e] $it") }

@@ -54,7 +54,7 @@ class SecretScanTest {
     fun `should return no leak when the directory was never created`(@TempDir dir: Path) {
         val missing = dir.resolve("never-created")
 
-        val outcome = SecretScan.checkArtifacts(missing, listOf(secret), failure = null)
+        val outcome = SecretScan.checkArtifacts(missing, listOf(secret), failure = null, filesMayChange = false)
 
         assertNull(outcome)
     }
@@ -83,7 +83,7 @@ class SecretScanTest {
         dir.resolve("idea.log").writeText("password=$secret")
         dir.resolve("clean.txt").writeText("fine")
 
-        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), failure = null)
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), failure = null, filesMayChange = false)
 
         assertEquals("secret value found in test artifacts, files deleted: idea.log", outcome?.message)
         assertFalse(outcome!!.stackTraceToString().contains(secret))
@@ -109,7 +109,7 @@ class SecretScanTest {
         assumeFalse(sub.isReadable(), "root reads every directory")
         val testFailure = IllegalStateException("the real failure")
 
-        val outcome = SecretScan.checkArtifacts(reports, listOf(secret), testFailure)
+        val outcome = SecretScan.checkArtifacts(reports, listOf(secret), testFailure, filesMayChange = false)
 
         assertTrue(outcome is AssertionError, "got $outcome")
         assertTrue(outcome!!.message!!.startsWith("could not scan the test artifacts for secrets"))
@@ -121,10 +121,30 @@ class SecretScanTest {
         SecretScan.markPending(dir)
         dir.resolve("clean.txt").writeText("fine")
 
-        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), failure = null)
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), failure = null, filesMayChange = false)
 
         assertNull(outcome)
         assertFalse(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
+    }
+
+    @Test
+    fun `should keep the pending marker when files may still change after the scan`(@TempDir dir: Path) {
+        SecretScan.markPending(dir)
+
+        SecretScan.checkArtifacts(dir, listOf(secret), failure = null, filesMayChange = true)
+
+        assertTrue(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
+    }
+
+    @Test
+    fun `should tell a failing test that its artifacts won't upload when files may still change`(@TempDir dir: Path) {
+        SecretScan.markPending(dir)
+        val testFailure = IllegalStateException("the real failure")
+
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), testFailure, filesMayChange = true)
+
+        assertSame(testFailure, outcome)
+        assertTrue(testFailure.suppressed.single().message!!.contains("CI won't upload it"), testFailure.stackTraceToString())
     }
 
     @Test
@@ -132,7 +152,7 @@ class SecretScanTest {
         SecretScan.markPending(dir)
         dir.resolve("idea.log").writeText("password=$secret")
 
-        SecretScan.checkArtifacts(dir, listOf(secret), failure = null)
+        SecretScan.checkArtifacts(dir, listOf(secret), failure = null, filesMayChange = false)
 
         assertFalse(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
     }
@@ -145,7 +165,7 @@ class SecretScanTest {
         sub.toFile().setWritable(false)
         assumeFalse(sub.isWritable(), "root deletes from every directory")
 
-        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), failure = null)
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), failure = null, filesMayChange = false)
 
         sub.toFile().setWritable(true)
         assertTrue(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
@@ -159,7 +179,7 @@ class SecretScanTest {
         val sub = reports.resolve("sub").createDirectories().apply { toFile().setReadable(false) }
         assumeFalse(sub.isReadable(), "root reads every directory")
 
-        val outcome = SecretScan.checkArtifacts(reports, listOf(secret), failure = null)
+        val outcome = SecretScan.checkArtifacts(reports, listOf(secret), failure = null, filesMayChange = false)
 
         sub.toFile().setReadable(true)
         assertTrue(outcome!!.message!!.contains("could not delete all of them"), outcome.message)
@@ -181,7 +201,7 @@ class SecretScanTest {
         dir.resolve("clean.txt").writeText("fine")
         val testFailure = IllegalStateException("the real failure")
 
-        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), testFailure)
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), testFailure, filesMayChange = false)
 
         assertSame(testFailure, outcome)
         assertFalse(dir.resolve(SecretScan.INCOMPLETE_MARKER).exists())
@@ -192,10 +212,22 @@ class SecretScanTest {
         val cause = IllegalArgumentException("typed $secret")
         val testFailure = IllegalStateException("the real failure").apply { addSuppressed(cause) }
 
-        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), testFailure)
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), testFailure, filesMayChange = false)
 
         assertTrue(outcome is AssertionError, "got $outcome")
         assertTrue(outcome!!.message!!.contains("IllegalStateException"), outcome.message)
+        assertFalse(outcome.stackTraceToString().contains(secret))
+    }
+
+    @Test
+    fun `should name the leaked files when the test failure's text also holds a secret`(@TempDir dir: Path) {
+        dir.resolve("idea.log").writeText("password=$secret")
+        val testFailure = IllegalStateException("typed $secret")
+
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), testFailure, filesMayChange = false)
+
+        assertEquals("secret value found in test artifacts, files deleted: idea.log", outcome?.message)
+        assertTrue(outcome!!.suppressed.single().message!!.contains("IllegalStateException"), outcome.stackTraceToString())
         assertFalse(outcome.stackTraceToString().contains(secret))
     }
 
@@ -206,7 +238,7 @@ class SecretScanTest {
         assumeFalse(dir.isWritable(), "root deletes from every directory")
         val testFailure = IllegalStateException("the real failure")
 
-        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), testFailure)
+        val outcome = SecretScan.checkArtifacts(dir, listOf(secret), testFailure, filesMayChange = false)
 
         dir.toFile().setWritable(true)
         assertSame(testFailure, outcome)

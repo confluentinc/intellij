@@ -46,9 +46,15 @@ object SecretScan {
 
     /**
      * The failure to throw for a test that ended with [failure], after scanning [dir] for [secrets]. Withholds a
-     * failure whose text holds a secret, and clears [INCOMPLETE_MARKER] only when no unscanned or leaked file is left.
+     * failure whose text holds a secret, and clears [INCOMPLETE_MARKER] only when no unscanned or leaked file is left
+     * and [filesMayChange] is false.
      */
-    fun checkArtifacts(dir: Path, secrets: Collection<String>, failure: Throwable?): Throwable? {
+    fun checkArtifacts(
+        dir: Path,
+        secrets: Collection<String>,
+        failure: Throwable?,
+        filesMayChange: Boolean,
+    ): Throwable? {
         val scan = try {
             deleteLeaks(dir, secrets)
         } catch (e: IOException) {
@@ -56,10 +62,22 @@ object SecretScan {
         } catch (e: UncheckedIOException) {
             unscanned(dir, e)
         }
-        if (!scan.filesLeft) clearMarker(dir, scan.failure ?: failure)
-        val leak = scan.failure ?: return withheld(failure, secrets)
-        failure?.let(leak::addSuppressed)
-        return withheld(leak, secrets)
+        if (!scan.filesLeft && !filesMayChange) clearMarker(dir, scan.failure ?: failure)
+        val safeFailure = withheld(failure, secrets)
+        // withheld before attaching, so a secret in the test failure doesn't also hide which files leaked
+        val outcome = scan.failure?.let { leak -> withheld(leak.apply { safeFailure?.let(::addSuppressed) }, secrets) }
+            ?: safeFailure
+        if (filesMayChange) keepPending(dir, outcome)
+        return outcome
+    }
+
+    // recreates the marker too, since unscanned() may have deleted it; a passing test still passes, per clearMarker
+    private fun keepPending(dir: Path, outcome: Throwable?) {
+        val note = AssertionError(
+            "an artifact copy was still running after the scan, so $INCOMPLETE_MARKER stays in $dir and CI won't upload it",
+        )
+        runCatching { markPending(dir) }.exceptionOrNull()?.let(note::addSuppressed)
+        if (outcome != null) outcome.addSuppressed(note) else logError("[e2e] ${note.stackTraceToString()}")
     }
 
     // Gradle prints a failure's whole text, causes and suppressed included, to the job log and the JUnit XML

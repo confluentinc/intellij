@@ -15,6 +15,9 @@ object E2eConfig {
     /** [ConfluentIde]'s wait for the IDE's error reports after that, before [timeout] scales it. */
     val ERROR_REPORTS_TIMEOUT = 2.minutes
 
+    /** [E2eCiServer]'s wait for an artifact copy in progress when a test ends, before [timeout] scales it. */
+    val ARTIFACT_COPY_TIMEOUT = 30.seconds
+
     private const val DEADLINE = "E2E_DEADLINE_EPOCH"
     // the secret scan reads every artifact, heap dumps included
     private val SCAN_MARGIN = 1.minutes
@@ -46,7 +49,7 @@ object E2eConfig {
         val deadline = env[DEADLINE]?.takeIf { it.isNotBlank() } ?: return budget
         val epoch = checkNotNull(deadline.toLongOrNull()) { "$DEADLINE is not epoch seconds: $deadline" }
         val left = (epoch - now.epochSecond).coerceAtLeast(0).seconds
-        val reserve = timeout(CLOSE_IDE_TIMEOUT + ERROR_REPORTS_TIMEOUT, env) + SCAN_MARGIN
+        val reserve = timeout(CLOSE_IDE_TIMEOUT + ERROR_REPORTS_TIMEOUT + ARTIFACT_COPY_TIMEOUT, env) + SCAN_MARGIN
         check(left - reserve >= minimum) { "the CI job has ${left.inWholeSeconds}s left, too little to start $what" }
         if (left - reserve >= budget) return budget
         // Starter's own timeout error won't say why the run was cut short

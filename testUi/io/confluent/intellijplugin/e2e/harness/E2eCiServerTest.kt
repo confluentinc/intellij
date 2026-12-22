@@ -11,11 +11,13 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.io.path.exists
 import kotlin.io.path.writeText
+import kotlin.time.Duration.Companion.milliseconds
 
 class E2eCiServerTest {
 
@@ -24,7 +26,7 @@ class E2eCiServerTest {
 
     @AfterEach
     fun endTest() {
-        E2eCiServer.finish()
+        E2eCiServer.finish(copyWait = 100.milliseconds)
     }
 
     @Test
@@ -40,7 +42,7 @@ class E2eCiServerTest {
 
         E2eCiServer.reportTestFailure("(connection settings not loaded)", "Failure details on CI", pluginStack, null)
 
-        val failures = E2eCiServer.finish()
+        val failures = E2eCiServer.finish().pluginFailures
         assertEquals(1, failures.size)
         assertTrue(failures[0].startsWith("(connection settings not loaded)\n"), failures[0])
         assertTrue("KafkaToolWindowFactory" in failures[0], failures[0])
@@ -52,7 +54,7 @@ class E2eCiServerTest {
 
         E2eCiServer.reportTestFailure("(Cannot find service)", "Failure details on CI", ideStack, null)
 
-        assertEquals(emptyList<String>(), E2eCiServer.finish())
+        assertEquals(emptyList<String>(), E2eCiServer.finish().pluginFailures)
     }
 
     @Test
@@ -63,7 +65,7 @@ class E2eCiServerTest {
         E2eCiServer.reportTestFailure("(late)", "Failure details on CI", pluginStack, null)
         E2eCiServer.start(ArtifactCollector(dir))
 
-        assertEquals(emptyList<String>(), E2eCiServer.finish())
+        assertEquals(emptyList<String>(), E2eCiServer.finish().pluginFailures)
     }
 
     @Test
@@ -99,18 +101,84 @@ class E2eCiServerTest {
 
     @Test
     fun `should wait for an artifact copy in progress before finishing`() {
-        val copying = CountDownLatch(1)
         val release = CountDownLatch(1)
-        E2eCiServer.start { _, _ -> copying.countDown(); release.await(); null }
-        val publisher = thread { E2eCiServer.publishArtifact(Path.of("idea.log"), "", "idea.log") }
-        copying.await()
+        val publisher = startBlockedCopy(release)
 
         val finish = CompletableFuture.supplyAsync { E2eCiServer.finish() }
         val finishedDuringCopy = runCatching { finish.get(300, TimeUnit.MILLISECONDS) }.isSuccess
         release.countDown()
-        publisher.join()
-        finish.get()
+        publisher.join(WAIT_MS)
+        val finished = finish.get(WAIT_MS, TimeUnit.MILLISECONDS)
 
         assertFalse(finishedDuringCopy)
+        assertFalse(finished.copyStillRunning)
+    }
+
+    @Test
+    fun `should stop waiting for an artifact copy that outlasts the copy wait`() {
+        val release = CountDownLatch(1)
+        val publisher = startBlockedCopy(release)
+
+        // through a future, so a finish() that ignores copyWait fails here instead of hanging the suite
+        val finished = runCatching {
+            CompletableFuture.supplyAsync { E2eCiServer.finish(copyWait = 100.milliseconds) }.get(WAIT_MS, TimeUnit.MILLISECONDS)
+        }
+        release.countDown()
+        publisher.join(WAIT_MS)
+
+        assertTrue(finished.getOrThrow().copyStillRunning)
+    }
+
+    @Test
+    fun `should not copy an artifact queued behind a copy that outlasted its test into the next test`() {
+        val release = CountDownLatch(1)
+        val blocked = startBlockedCopy(release)
+        val queued = thread { E2eCiServer.publishArtifact(Path.of("thread-dump.txt"), "", "thread-dump.txt") }
+        awaitParked(queued)
+        E2eCiServer.finish(copyWait = 100.milliseconds)
+        val copiedIntoNext = CopyOnWriteArrayList<String>()
+        E2eCiServer.start { _, name -> copiedIntoNext += name; null }
+
+        release.countDown()
+        blocked.join(WAIT_MS)
+        queued.join(WAIT_MS)
+
+        assertFalse(queued.isAlive)
+        assertEquals(emptyList<String>(), copiedIntoNext.toList())
+    }
+
+    @Test
+    fun `should end the test and keep the interrupt when interrupted while waiting for a copy`() {
+        E2eCiServer.start { _, _ -> null }
+        Thread.currentThread().interrupt()
+
+        val finished = runCatching { E2eCiServer.finish() }
+        val interrupted = Thread.interrupted()
+
+        assertTrue(finished.getOrThrow().copyStillRunning)
+        assertTrue(interrupted)
+        E2eCiServer.start { _, _ -> null }
+    }
+
+    // starts a test whose one artifact copy blocks until release opens; returns the copying thread
+    private fun startBlockedCopy(release: CountDownLatch): Thread {
+        val copying = CountDownLatch(1)
+        E2eCiServer.start { _, _ -> copying.countDown(); release.await(); null }
+        val publisher = thread { E2eCiServer.publishArtifact(Path.of("idea.log"), "", "idea.log") }
+        assertTrue(copying.await(WAIT_MS, TimeUnit.MILLISECONDS), "the copy never started")
+        return publisher
+    }
+
+    // waits until thread parks, here on the publishing lock
+    private fun awaitParked(thread: Thread) {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MS)
+        while (thread.state != Thread.State.WAITING) {
+            check(System.nanoTime() < deadline) { "the thread never blocked: ${thread.state}" }
+            Thread.onSpinWait()
+        }
+    }
+
+    private companion object {
+        const val WAIT_MS = 5_000L
     }
 }

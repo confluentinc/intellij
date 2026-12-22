@@ -74,12 +74,12 @@ class E2eConfigTest {
         fun `should cap the budget at the deadline less the scaled teardown time`() {
             val budget = E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(12), now)
 
-            assertEquals(5.minutes, budget)
+            assertEquals(4.minutes, budget)
         }
 
         @Test
         fun `should allow a run of exactly the minimum length`() {
-            val budget = E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(9), now)
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(10), now)
 
             assertEquals(2.minutes, budget)
         }
@@ -93,7 +93,7 @@ class E2eConfigTest {
 
         @Test
         fun `should give a wait inside a running IDE whatever time is left above its minimum`() {
-            val budget = E2eConfig.capAtDeadline(10.minutes, "the wait", deadlineIn(8), now, minimum = 1.seconds)
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the wait", deadlineIn(9), now, minimum = 1.seconds)
 
             assertEquals(1.minutes, budget)
         }
