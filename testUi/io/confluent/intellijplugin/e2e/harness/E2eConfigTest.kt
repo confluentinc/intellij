@@ -45,8 +45,9 @@ class E2eConfigTest {
 
         private val now = Instant.parse("2026-12-21T12:00:00Z")
 
-        private fun deadlineIn(minutes: Int) =
-            mapOf("CI" to "true", "E2E_DEADLINE_EPOCH" to (now.epochSecond + minutes * 60).toString())
+        // the CI reserve is 8m20s (500s), so the tests below add 20s to land on whole minutes
+        private fun deadlineIn(minutes: Int, seconds: Int = 0) =
+            mapOf("CI" to "true", "E2E_DEADLINE_EPOCH" to (now.epochSecond + minutes * 60 + seconds).toString())
 
         @Test
         fun `should keep the budget when no deadline is set`() {
@@ -73,14 +74,14 @@ class E2eConfigTest {
 
         @Test
         fun `should cap the budget at the deadline less the scaled teardown time`() {
-            val budget = E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(12), now)
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(12, seconds = 20), now)
 
             assertEquals(4.minutes, budget)
         }
 
         @Test
         fun `should allow a run of exactly the minimum length`() {
-            val budget = E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(10), now)
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the IDE", deadlineIn(10, seconds = 20), now)
 
             assertEquals(2.minutes, budget)
         }
@@ -94,7 +95,7 @@ class E2eConfigTest {
 
         @Test
         fun `should give a wait inside a running IDE whatever time is left above its minimum`() {
-            val budget = E2eConfig.capAtDeadline(10.minutes, "the wait", deadlineIn(9), now, minimum = 1.seconds)
+            val budget = E2eConfig.capAtDeadline(10.minutes, "the wait", deadlineIn(9, seconds = 20), now, minimum = 1.seconds)
 
             assertEquals(1.minutes, budget)
         }

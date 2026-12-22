@@ -31,17 +31,22 @@ user's screen and clicks outside the IDE. `E2eConfig.desktopRunProblem` refuses 
 ```bash
 testUi/docker/run.sh --tests "*SmokeTest"     # one class; Gradle args pass straight through
 make test-ui                                  # everything (harness unit tests too, locally)
-E2E_ENABLE_DISPLAY=1 E2E_ENABLE_RECORDING=1 testUi/docker/run.sh --tests "*SmokeTest"
+E2E_ENABLE_DISPLAY=1 E2E_VIDEO=on testUi/docker/run.sh --tests "*SmokeTest"
 ```
 
 - `run.sh` avoids `make test-ui TEST_UI_ARGS='...'` quoting trouble when the filter has spaces or quotes.
 - `E2E_ENABLE_DISPLAY=1`: wait for `E2E display: open vnc://localhost:5900 (password: e2e)` (printed after
   `buildPlugin`), then `open vnc://localhost:5900` (macOS Screen Sharing, view-only).
-- `E2E_ENABLE_RECORDING=1`: `build/reports/e2e/recording.mp4`, the whole run, every run, overwritten by the next.
-  Copy it out before rerunning. Recording costs memory: get a passing run without it first if the IDE gets killed.
+- `E2E_VIDEO=on`: each test's `recording.mp4` in its folder, trimmed to the IDE on screen (PR clips).
+  `retain-on-failure` (CI's setting) keeps failed tests' clips only, untrimmed, and CI uploads them unwatched.
+- The secret scan can't read video, so it deletes every clip when it finds a leak in another file. Watch a clip
+  before sharing it, and don't open the Confluent Cloud connection in Settings, which shows the account's email.
+- Recording costs memory: get a passing run without it first if the IDE gets killed.
+- The harness hides the `Kafka Notification` group in every run (its sign-in notification shows the account's
+  email): no balloon, and no entry in the Notifications tool window or status bar, so a test can't wait on one.
 - Each test boots its own IDE: about a minute warm, much longer on the first run (IDE download into `build/docker/`).
 - `run.sh` makes two container runs: `buildPlugin` (which starts an IDE too, for searchable options), then the
-  tests. Either can be OOM-killed; the VNC/recording line marks the second one starting.
+  tests. Either can be OOM-killed; the VNC line marks the second one starting.
 
 ## Doctor (local run fails or the IDE dies)
 
@@ -54,7 +59,8 @@ Local only. CI runs Gradle on the agent with no Docker; see "Reading the failure
 | OOM kill        | kernel-log command below; exit code 137                            | `Killed process ... (idea)` = the IDE was OOM-killed                                       |
 | Hang, not OOM   | `[e2e] the IDE's error reports and logs did not arrive`            | force-killed after a hung exit; plugin errors may be gone                                  |
 | Port 5900 busy  | `docker run` fails to bind with `E2E_ENABLE_DISPLAY=1`             | Screen Sharing or another VNC server holds 5900                                            |
-| Display helpers | `E2E: Xvfb did not start`, `x11vnc did not start`, `ffmpeg exited` | logs in `build/reports/e2e/display/`                                                       |
+| Display helpers | `E2E: Xvfb did not start`, `x11vnc did not start`                  | logs in `build/reports/e2e/display/`                                                       |
+| No recording    | `[e2e] could not finish the recording`, or no `recording.mp4`      | the test folder's `ffmpeg.log`, kept only when ffmpeg printed something                    |
 | Reset caches    | `docker volume rm intellij-e2e-gradle`; `./gradlew clean`          | last resort; `clean` deletes `build/docker/` (re-download)                                 |
 | CCloud skipped  | `E2E credentials not set (...)`                                    | no repo-root `.env` (message names the path); CONTRIBUTING.md, "CCloud tests"                                     |
 | Chromium        | `Chromium install failed` / `timed out`                            | the login browser (~290 MB) downloads into `build/playwright-browsers/`; check the network |
@@ -86,6 +92,7 @@ and a timestamp):
 
 ```
 end-state.png                                  # the UI steps passed (a plugin error can still fail the test)
+recording.mp4                                  # E2E_VIDEO: the screen, from before the IDE starts; CI keeps failures only
 login-failure.png                              # CCloud tests: the login page when sign-in failed, inputs masked
 logs-*/
   screenshots/NNN_driverError/full_screen.png  # failed Driver call only: the screen when the wait gave up
@@ -95,7 +102,8 @@ logs-*/
   errors/error-N/stacktrace.txt                # each IDE-reported error; [Plugin: <id>] ends the FIRST line
   monitoring-thread-dumps-ide/                 # non-empty = UI freeze
   heap-dump/  jvm-crash/                       # non-empty = OOM or crash
-  xvfb-log.txt                                 # CI: Starter's own display; read it if screenshots are black
+  xvfb-log.txt                                 # Starter's own display, used when neither E2E_VIDEO nor E2E_ENABLE_DISPLAY
+                                               # is set; otherwise e2e/display/xvfb.log. Read it if screenshots are black
 ```
 
 **Reading the failure.**

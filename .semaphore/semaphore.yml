@@ -65,6 +65,9 @@ blocks:
         # only the main build writes caches; this job would store a differently populated Gradle cache under the same key
         - name: SKIP_CACHE_STORE
           value: "true"
+        # keeps a screen recording of each failed test in its reports dir, which ci-e2e-artifacts uploads
+        - name: E2E_VIDEO
+          value: retain-on-failure
       prologue:
         commands:
           # every harness step capped by E2eConfig.capAtDeadline (IDE runs with their teardown, sign-in steps,

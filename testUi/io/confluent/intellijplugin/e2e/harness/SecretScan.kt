@@ -11,6 +11,7 @@ import kotlin.io.path.createFile
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
+import kotlin.io.path.extension
 import kotlin.io.path.inputStream
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.relativeTo
@@ -91,7 +92,9 @@ object SecretScan {
     private class Scan(val failure: AssertionError?, val filesLeft: Boolean)
 
     private fun deleteLeaks(dir: Path, secrets: Collection<String>): Scan {
-        val leaked = filesContaining(dir, secrets).ifEmpty { return Scan(null, filesLeft = false) }
+        val found = filesContaining(dir, secrets).ifEmpty { return Scan(null, filesLeft = false) }
+        // a video can show the secret on screen, where a byte search can't find it
+        val leaked = (found + videos(dir)).distinct().sorted()
         val error = AssertionError("secret value found in test artifacts, files deleted: ${leaked.joinToString()}")
         val undeleted = leaked.mapNotNull { file ->
             runCatching { dir.resolve(file).deleteIfExists() }.exceptionOrNull()
@@ -99,6 +102,10 @@ object SecretScan {
         undeleted.forEach(error::addSuppressed)
         if (undeleted.isNotEmpty()) markIncomplete(dir, error)
         return Scan(error, filesLeft = undeleted.isNotEmpty())
+    }
+
+    private fun videos(dir: Path): List<Path> = Files.walk(dir).use { paths ->
+        paths.asSequence().filter { it.isRegularFile() && it.extension == "mp4" }.map { it.relativeTo(dir) }.toList()
     }
 
     // nothing unscanned may ship, so delete what can be deleted; an I/O message names paths, not contents

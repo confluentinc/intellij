@@ -1,4 +1,5 @@
-# Linux packages the IDE under test needs on a bare Ubuntu 24.04: X server, fonts, and its native GUI libraries.
+# Linux packages the UI tests need on a bare Ubuntu 24.04: X server, fonts, the IDE's native GUI libraries, and
+# the recording tools.
 # Shared by the Docker image (local runs) and the Semaphore job (CI runs).
 xvfb
 xauth
@@ -20,5 +21,8 @@ libasound2t64
 libatk-bridge2.0-0t64
 libcups2t64
 libgtk-3-0t64
+# the shared display's readiness check (xdpyinfo) and per-test recordings (E2E_VIDEO)
+x11-utils
+ffmpeg
 # Playwright's bundled Node (CCloud login in headless Chromium)
 libatomic1

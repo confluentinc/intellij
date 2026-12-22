@@ -16,6 +16,7 @@ import com.intellij.tools.ide.util.common.logError
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.TestInfo
+import org.opentest4j.TestAbortedException
 import java.nio.file.Path
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
@@ -39,8 +40,9 @@ object ConfluentIde {
     /**
      * Runs [block] against a fresh IDE in free mode with the plugin installed, after checking the plugin
      * loaded from the zip. Saves the IDE logs under [E2eConfig.reportsDir], plus an `end-state.png` screenshot
-     * when [block] passes (Starter saves its own on failure), and fails the test if the IDE reported an error
-     * from plugin code or if a secret loaded through [E2eCredentials] appears in the saved artifacts.
+     * when [block] passes (Starter saves its own on failure) and a `recording.mp4` when [E2eVideo] keeps one.
+     * Fails the test if the IDE reported an error from plugin code or if a secret loaded through
+     * [E2eCredentials] appears in the saved artifacts.
      */
     @OptIn(ExperimentalPathApi::class)
     fun run(
@@ -49,6 +51,8 @@ object ConfluentIde {
         block: Driver.() -> Unit,
     ) {
         E2eConfig.desktopRunProblem()?.let { error(it) }
+        // before the IDE download and the pending marker, so a bad setting fails in seconds
+        val video = E2eVideo.settings()
         val testName = E2eConfig.testName(testInfo)
         val reportsDir = E2eConfig.reportsDir(testName).also { it.deleteRecursively() }
         // cleared by the secret scan at the end; a run killed before then keeps its artifacts out of CI
@@ -71,7 +75,10 @@ object ConfluentIde {
         ConfigSeed.write(context.paths.configDir)
 
         E2eCiServer.start(collector)
+        var recording: E2eVideo.Recording? = null
         val outcome = runCatching {
+            // inside runCatching, so whatever follows a started recording reaches E2eVideo.finish
+            recording = E2eVideo.start(reportsDir, video)
             // after newContext, which can spend minutes downloading the IDE
             val budget = E2eConfig.capAtDeadline(E2eConfig.timeout(runTimeout), "the IDE for $testName")
             val ide = context.runIdeWithDriver(runTimeout = budget)
@@ -83,12 +90,15 @@ object ConfluentIde {
                     saveEndState(collector)
                 }
             } finally {
+                // the clip ends with the IDE, not after the waits below
+                recording?.stop()
                 awaitErrorReports(ide)
             }
         }
         // the IDE reports its errors to the CIServer only after it exits
         val finished = E2eCiServer.finish()
         val failure = combineFailures(outcome.exceptionOrNull(), finished.pluginFailures)
+        recording?.let { E2eVideo.finish(it, failed = failure != null && failure !is TestAbortedException) }
         // a leaked secret leads, even over a skip, so it can't pass unnoticed
         SecretScan.checkArtifacts(
             reportsDir,
