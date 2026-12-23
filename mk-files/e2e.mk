@@ -1,4 +1,4 @@
-# Semaphore steps for the UI smoke tests (`make test-ui`). The epilogue targets skip cleanly when the tests
+# Semaphore steps for the UI tests (`make test-ui`). The epilogue targets skip cleanly when the tests
 # never ran, so a failed setup doesn't hide behind an epilogue error. The IDE isn't cached yet: unpacked, it's
 # about 4.8 GB, so each run downloads it.
 E2E_IDE_VERSION := $(shell sed -n 's/^version=//p' testUi/ide.properties)
@@ -6,7 +6,9 @@ E2E_RESULTS_DIR ?= build/test-results/testUi
 E2E_REPORTS_DIR ?= build/reports/e2e
 # the harness's own tests need no IDE, so CI runs and reports them with the unit tests, not in the E2E job
 E2E_HARNESS_PACKAGE := io.confluent.intellijplugin.e2e.harness
-E2E_ARCHIVE := e2e-linux-x64-$(E2E_IDE_VERSION).tgz
+# set by ui-tests.yml, to tell its results and artifacts from the smoke run's
+E2E_RUN_LABEL ?=
+E2E_ARCHIVE := e2e$(if $(E2E_RUN_LABEL),-$(E2E_RUN_LABEL))-linux-x64-$(E2E_IDE_VERSION).tgz
 
 .PHONY: ci-e2e-install-deps
 ci-e2e-install-deps:
@@ -17,7 +19,7 @@ ci-e2e-install-deps:
 ci-e2e-publish:
 	@files=$$(find $(E2E_RESULTS_DIR) -name "TEST-*.xml" 2>/dev/null); \
 	if [ -n "$$files" ]; then \
-		test-results publish $$files --name "IntelliJ $(E2E_IDE_VERSION) E2E (linux x64)" --force; \
+		test-results publish $$files --name "IntelliJ $(E2E_IDE_VERSION) E2E$(if $(E2E_RUN_LABEL), $(E2E_RUN_LABEL)) (linux x64)" --force; \
 	else \
 		echo "No UI test results in $(E2E_RESULTS_DIR), skipping publish"; \
 	fi

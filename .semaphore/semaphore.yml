@@ -82,7 +82,7 @@ blocks:
           execution_time_limit:
             minutes: 45
           commands:
-            - make test-ui
+            - make test-ui E2E_TAGS=smoke
 
 after_pipeline:
   task:
@@ -96,3 +96,11 @@ promotions:
     pipeline_file: third-party-notices.yml
     auto_promote:
       when: "branch =~ '.*' and change_in(['/build.gradle.kts', '/gradle/libs.versions.toml'], {default_branch: 'main', branch_range: '$SEMAPHORE_GIT_COMMIT_RANGE', pipeline_file: 'ignore'})"
+  # manual only, so no auto_promote
+  - name: Run UI Tests
+    pipeline_file: ui-tests.yml
+    parameters:
+      env_vars:
+        - name: E2E_TAGS
+          required: false
+          description: "JUnit tag expression for the UI tests to run, e.g. smoke & tool-window, without quotes. Leave blank to run them all."

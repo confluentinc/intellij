@@ -151,10 +151,11 @@ build-plugin: setup-sdk
 test: setup-sdk
 	$(GRADLE) test -Dorg.gradle.console=plain
 
-# Pick tests by JUnit tag expression with E2E_TAGS, e.g. make test-ui E2E_TAGS=smoke
-E2E_TAG_ARGS = $(if $(E2E_TAGS),-Pe2eTags='$(E2E_TAGS)')
+# Pick tests by JUnit tag expression with E2E_TAGS, e.g. make test-ui E2E_TAGS=smoke. The shell expands it, not make,
+# so quotes typed into the CI promotion's field can't break the command.
+E2E_TAG_ARGS = $(if $(value E2E_TAGS),-Pe2eTags="$$E2E_TAGS")
 
-# UI smoke tests: in a Linux container locally, directly on the CI agent (IDE Starter starts its own Xvfb).
+# UI tests: in a Linux container locally, directly on the CI agent (IDE Starter starts its own Xvfb).
 # Pass Gradle arguments with TEST_UI_ARGS, e.g. make test-ui TEST_UI_ARGS='--tests "*SmokeTest"'
 .PHONY: test-ui
 ifeq ($(CI),true)
