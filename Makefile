@@ -145,6 +145,20 @@ build-plugin: setup-sdk
 test: setup-sdk
 	$(GRADLE) test -Dorg.gradle.console=plain
 
+# Pick tests by JUnit tag expression with E2E_TAGS, e.g. make test-ui E2E_TAGS=smoke
+E2E_TAG_ARGS = $(if $(E2E_TAGS),-Pe2eTags='$(E2E_TAGS)')
+
+# UI smoke tests: in a Linux container locally, directly on the CI agent (IDE Starter starts its own Xvfb).
+# Pass Gradle arguments with TEST_UI_ARGS, e.g. make test-ui TEST_UI_ARGS='--tests "*SmokeTest"'
+.PHONY: test-ui
+ifeq ($(CI),true)
+test-ui: setup-sdk
+	$(GRADLE) testUi -Dorg.gradle.console=plain $(E2E_TAG_ARGS) $(TEST_UI_ARGS)
+else
+test-ui:
+	testUi/docker/run.sh $(E2E_TAG_ARGS) $(TEST_UI_ARGS)
+endif
+
 
 # To run locally, ensure you're logged into Vault
 # Generates the `THIRD_PARTY_NOTICES.txt` using FOSSA and saves it to the root of the project.

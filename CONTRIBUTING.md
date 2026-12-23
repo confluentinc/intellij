@@ -68,6 +68,7 @@ intellij/
 │   ├── spring/             # Spring framework integration                                                                                                                             
 │   └── util/               # CSV export, code generation utilities                                                                                                                    
 ├── test/                   # Mirrors src structure + test fixtures in test/resources/                                                                                                 
+├── testUi/                 # UI smoke tests (IDE Starter + Driver), see "UI smoke tests"
 ├── build.gradle.kts        # Build config (JDK 21+, IntelliJ 2025.3+)                                                                                                                 
 └── Makefile                # Build shortcuts
 ```
@@ -82,6 +83,58 @@ Auto-generated files are in `build/generated`, don’t check them in!
 ## Testing
 We unit-test everything we add to this codebase, and PRs must pass the SonarQube quality gate for test coverage 
 before being merged. You can use the `/intellij-unit-tests` Claude skill to add unit tests to your PR.
+
+### UI smoke tests
+
+The UI tests in `testUi/` install the plugin zip into a real IntelliJ IDEA (free mode, no license) and drive it with
+JetBrains' [Starter + Driver](https://plugins.jetbrains.com/docs/intellij/integration-tests-intro.html) framework.
+Run them with:
+
+```bash
+make test-ui                                          # or ./testUi/docker/run.sh
+make test-ui TEST_UI_ARGS='--tests "*SmokeTest"'      # pass Gradle arguments
+```
+
+Docker is the only prerequisite. The tests run in a Linux container with a virtual display, because the Driver moves
+the real mouse and screenshots the whole screen. They refuse to start on a desktop, so don't run `./gradlew testUi`
+directly. The first run downloads the IDE into `build/docker/` (1.7 GB, 5 GB unpacked) and Gradle's caches into a
+Docker volume. Docker needs about 4 GB of free memory; the script warns when it has less. `./gradlew clean` deletes
+`build/docker/`, so the next run downloads the IDE again. To reset the Gradle caches, run
+`docker volume rm intellij-e2e-gradle`.
+
+To watch or record a run:
+
+- `E2E_ENABLE_DISPLAY=1 make test-ui`: then `open vnc://localhost:5900` (password `e2e`) for a live, view-only window.
+- `E2E_ENABLE_RECORDING=1 make test-ui`: saves `build/reports/e2e/recording.mp4`.
+
+Each test's artifacts land in `build/reports/e2e/<test>/`: `end-state.png`, and on failure a `driverError` screenshot
+plus `ui-hierarchy/ui.html` under `logs-*/`, next to the IDE's `idea.log`.
+
+The IDE version under test is pinned in `testUi/ide.properties`. To move to a newer IntelliJ IDEA release, change
+`version`, run `make test-ui`, and commit the change once it passes.
+The Starter and Driver libraries follow the build's platform version, not this pin, so when a newer IDE breaks a
+locator or a remote call, check that gap first.
+
+#### Tagging UI tests
+
+Each UI test carries JUnit tags, as annotations from
+[`Tags.kt`](testUi/io/confluent/intellijplugin/e2e/tags/Tags.kt), on its class or its test method:
+
+- exactly one suite tag, like `@ToolWindow`, for the feature it covers. A harness test fails when a UI test has none
+  or more than one.
+- `@Smoke`, if it should run on every PR.
+
+For a test that covers a new feature, add a suite annotation in `Tags.kt` (copy `ToolWindow`, with a new `@Tag`
+name) and put it on the test. To run some of the tests, pass a JUnit
+[tag expression](https://docs.junit.org/current/user-guide/#running-tests-tag-expressions):
+
+```bash
+make test-ui E2E_TAGS=smoke
+make test-ui E2E_TAGS='smoke & tool-window'   # quote expressions with spaces or ! & |
+```
+
+The harness's own tests have no tags, so they don't run when `E2E_TAGS` is set, and an expression that matches no
+test fails the run.
 
 ## Troubleshooting
 If upon building the plugin or running a command that involves building the plugin like `./gradlew runIde`, you run into this error:
