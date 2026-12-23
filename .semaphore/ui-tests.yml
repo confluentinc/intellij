@@ -1,0 +1,59 @@
+# UI tests picked by JUnit tag, started by hand from the "Run UI Tests" promotion in semaphore.yml. Its E2E_TAGS
+# parameter reaches the job as an environment variable, which `make test-ui` reads; left blank, every UI test runs.
+version: v1.0
+name: ui-tests
+agent:
+  machine:
+    type: s1-prod-ubuntu24-04-amd64-1
+
+auto_cancel:
+  running:
+    when: "branch != 'main'"
+
+execution_time_limit:
+  hours: 2
+
+queue:
+  - when: "branch != 'main'"
+    processing: parallel
+
+global_job_config:
+  prologue:
+    commands:
+      - checkout
+      # no scripts/get-secrets.sh: without its telemetry keys, test runs stay out of Sentry and Segment
+      - . vault-setup --version v3 --role intellij
+      - make ci-sem-cache-restore
+      - make setup-sdk
+
+blocks:
+  # one job for all the tags: each job would build the plugin and download the IDE (1.7 GB) again
+  - name: "UI Tests"
+    dependencies: []
+    task:
+      env_vars:
+        # keeps this run's results and artifacts apart from the smoke run's, which share the workflow
+        - name: E2E_RUN_LABEL
+          value: manual
+      prologue:
+        commands:
+          - make ci-e2e-install-deps
+      epilogue:
+        always:
+          commands:
+            - make ci-e2e-publish
+            - make ci-e2e-artifacts
+            - make ci-e2e-diagnostics
+      jobs:
+        - name: "UI Tests"
+          execution_time_limit:
+            minutes: 90
+          commands:
+            - make test-ui
+
+after_pipeline:
+  task:
+    jobs:
+      - name: Publish Test Results to Semaphore
+        commands:
+          - test-results gen-pipeline-report || echo "Could not publish pipeline test result report due to probably no test results to publish"

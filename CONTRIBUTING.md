@@ -136,6 +136,11 @@ make test-ui E2E_TAGS='smoke & tool-window'   # quote expressions with spaces or
 The harness's own tests have no tags, so they don't run when `E2E_TAGS` is set, and an expression that matches no
 test fails the run.
 
+On CI, the "E2E Smoke Tests" job runs only `smoke`, on PRs and on `main`. To run the other UI tests on a branch, open
+its workflow in Semaphore and start the "Run UI Tests" promotion (Confluent engineers only). Leave `E2E_TAGS` blank to
+run every UI test, or enter a tag expression without quotes. A new test or tag needs no CI change: a blank `E2E_TAGS`
+always includes it.
+
 ## Troubleshooting
 If upon building the plugin or running a command that involves building the plugin like `./gradlew runIde`, you run into this error:
 

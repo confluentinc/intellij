@@ -97,6 +97,8 @@ repositories {
 intellijPlatform {
     // plugin 2.12+ moved the sandbox to .intellijPlatform/, but collect-notices-binary.sh reads it here
     sandboxContainer = layout.buildDirectory.dir("idea-sandbox")
+    // building the settings search index launches a headless IDE; CI skips it on PRs, where nothing reads it
+    buildSearchableOptions = providers.gradleProperty("skipSearchableOptions").map { it != "true" }.orElse(true)
     pluginConfiguration {
         name = "Confluent"
         // plugin 2.14+ defaults sinceBuild to the bare major version, which would widen plugin.xml's range
@@ -290,6 +292,10 @@ tasks {
         maxParallelForks = 1
         maxHeapSize = "512m"
         configure<JacocoTaskExtension> { isEnabled = false }
+        // CI runs the harness's own tests with the unit tests, so its E2E job leaves them out
+        if (providers.gradleProperty("skipE2eHarnessTests").orNull == "true") {
+            filter.excludeTestsMatching("io.confluent.intellijplugin.e2e.harness.*")
+        }
         // a JUnit tag expression, e.g. -Pe2eTags=smoke; see "Tagging UI tests" in CONTRIBUTING.md
         providers.gradleProperty("e2eTags").orNull?.takeIf { it.isNotBlank() }?.let { tags ->
             useJUnitPlatform { includeTags(tags) }

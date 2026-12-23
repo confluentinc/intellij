@@ -112,11 +112,17 @@ include ./mk-include/cc-end.mk
 ### END INCLUDES ###
 
 include ./mk-files/ci-build-cache.mk
+include ./mk-files/e2e.mk
 
 # SDKMAN initialization
 SDKMAN_INIT = source "$(HOME)/.sdkman/bin/sdkman-init.sh"
 # Gradle command using wrapper (consistent with build.gradle.kts)
 GRADLE = $(SDKMAN_INIT) && ./gradlew
+
+# PR builds skip the settings search index (it launches a headless IDE); main and releases still build it
+ifeq ($(SEMAPHORE_GIT_REF_TYPE),pull-request)
+PR_GRADLE_ARGS := -PskipSearchableOptions=true
+endif
 
 .PHONY: setup-sdk
 setup-sdk:
@@ -129,7 +135,7 @@ setup-sdk:
 
 .PHONY: build
 build: setup-sdk
-	$(GRADLE) build -Dorg.gradle.console=plain
+	$(GRADLE) build testUi --tests "$(E2E_HARNESS_PACKAGE).*" -Dorg.gradle.console=plain $(PR_GRADLE_ARGS)
 
 # prepare the IntelliJ plugin sandbox with all dependencies (without running tests), which is
 # required for the `collect-notices-binary` target to gather all NOTICE files from dependency JARs
@@ -145,15 +151,20 @@ build-plugin: setup-sdk
 test: setup-sdk
 	$(GRADLE) test -Dorg.gradle.console=plain
 
-# Pick tests by JUnit tag expression with E2E_TAGS, e.g. make test-ui E2E_TAGS=smoke
-E2E_TAG_ARGS = $(if $(E2E_TAGS),-Pe2eTags='$(E2E_TAGS)')
+# Pick tests by JUnit tag expression with E2E_TAGS, e.g. make test-ui E2E_TAGS=smoke. The shell expands it, not make,
+# so quotes typed into the CI promotion's field can't break the command.
+E2E_TAG_ARGS = $(if $(value E2E_TAGS),-Pe2eTags="$$E2E_TAGS")
 
-# UI smoke tests: in a Linux container locally, directly on the CI agent (IDE Starter starts its own Xvfb).
+# UI tests: in a Linux container locally, directly on the CI agent (IDE Starter starts its own Xvfb).
 # Pass Gradle arguments with TEST_UI_ARGS, e.g. make test-ui TEST_UI_ARGS='--tests "*SmokeTest"'
 .PHONY: test-ui
 ifeq ($(CI),true)
+# CI compiles in a Gradle run of its own, with no daemons, so the compiler's memory is freed before the IDE
+# starts (the 8 GB agent ran out of memory otherwise)
+TEST_UI_GRADLE = $(GRADLE) --no-daemon -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.console=plain $(PR_GRADLE_ARGS)
 test-ui: setup-sdk
-	$(GRADLE) testUi -Dorg.gradle.console=plain $(E2E_TAG_ARGS) $(TEST_UI_ARGS)
+	$(TEST_UI_GRADLE) buildPlugin testUiClasses
+	$(TEST_UI_GRADLE) testUi -PskipE2eHarnessTests=true $(E2E_TAG_ARGS) $(TEST_UI_ARGS)
 else
 test-ui:
 	testUi/docker/run.sh $(E2E_TAG_ARGS) $(TEST_UI_ARGS)
