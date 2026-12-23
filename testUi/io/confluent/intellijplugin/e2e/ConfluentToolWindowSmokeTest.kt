@@ -6,10 +6,14 @@ import com.intellij.driver.sdk.ui.shouldBe
 import io.confluent.intellijplugin.e2e.harness.ConfluentIde
 import io.confluent.intellijplugin.e2e.harness.E2eConfig
 import io.confluent.intellijplugin.e2e.objects.ConfluentToolWindow
+import io.confluent.intellijplugin.e2e.tags.Smoke
+import io.confluent.intellijplugin.e2e.tags.ToolWindow
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInfo
 import kotlin.time.Duration.Companion.seconds
 
+@Smoke
+@ToolWindow
 class ConfluentToolWindowSmokeTest {
 
     @Test

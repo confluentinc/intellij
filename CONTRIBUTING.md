@@ -115,6 +115,27 @@ The IDE version under test is pinned in `testUi/ide.properties`. To move to a ne
 The Starter and Driver libraries follow the build's platform version, not this pin, so when a newer IDE breaks a
 locator or a remote call, check that gap first.
 
+#### Tagging UI tests
+
+Each UI test carries JUnit tags, as annotations from
+[`Tags.kt`](testUi/io/confluent/intellijplugin/e2e/tags/Tags.kt), on its class or its test method:
+
+- exactly one suite tag, like `@ToolWindow`, for the feature it covers. A harness test fails when a UI test has none
+  or more than one.
+- `@Smoke`, if it should run on every PR.
+
+For a test that covers a new feature, add a suite annotation in `Tags.kt` (copy `ToolWindow`, with a new `@Tag`
+name) and put it on the test. To run some of the tests, pass a JUnit
+[tag expression](https://docs.junit.org/current/user-guide/#running-tests-tag-expressions):
+
+```bash
+make test-ui E2E_TAGS=smoke
+make test-ui E2E_TAGS='smoke & tool-window'   # quote expressions with spaces or ! & |
+```
+
+The harness's own tests have no tags, so they don't run when `E2E_TAGS` is set, and an expression that matches no
+test fails the run.
+
 ## Troubleshooting
 If upon building the plugin or running a command that involves building the plugin like `./gradlew runIde`, you run into this error:
 

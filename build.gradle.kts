@@ -164,7 +164,8 @@ dependencies {
 
     testUiImplementation(libs.junit.jupiter.api)
     testUiRuntimeOnly(libs.junit.jupiter.engine)
-    testUiRuntimeOnly(libs.junit.platform.launcher)
+    // compile scope: the harness calls the launcher API to discover the UI tests
+    testUiImplementation(libs.junit.platform.launcher)
     // IDE Starter's dependency injection, used to install a custom CIServer
     testUiImplementation(libs.kodein.di)
 }
@@ -289,6 +290,18 @@ tasks {
         maxParallelForks = 1
         maxHeapSize = "512m"
         configure<JacocoTaskExtension> { isEnabled = false }
+        // a JUnit tag expression, e.g. -Pe2eTags=smoke; see "Tagging UI tests" in CONTRIBUTING.md
+        providers.gradleProperty("e2eTags").orNull?.takeIf { it.isNotBlank() }?.let { tags ->
+            useJUnitPlatform { includeTags(tags) }
+            // Gradle passes a run with no tests, so a mistyped tag would leave CI green and untested
+            var testCount = 0L
+            afterSuite(KotlinClosure2<TestDescriptor, TestResult, Unit>({ suite, result ->
+                if (suite.parent == null) testCount = result.testCount
+            }))
+            doLast {
+                if (testCount == 0L) throw GradleException("no UI test has tags matching -Pe2eTags='$tags'")
+            }
+        }
         // test a prebuilt zip instead of building one
         System.getenv("E2E_PLUGIN_ZIP")?.takeIf { it.isNotBlank() }?.let { archiveFile.set(file(it)) }
     }
