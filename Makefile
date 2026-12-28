@@ -95,6 +95,10 @@ SERVICE_NAME := intellij
 SERVICE_DEPLOY_NAME := intellij
 
 ### END HEADERS ###
+
+# `make test` runs only this repo's own `test` rule below, not cc-mk-include's test pyramid phases.
+TEST_PYRAMID_PHASES :=
+
 ### BEGIN INCLUDES ###
 # This block is managed by ServiceBot plugin - Make. The content in this block is created using a common
 # template and configurations in service.yml.
