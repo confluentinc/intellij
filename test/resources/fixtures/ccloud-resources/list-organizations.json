@@ -1,0 +1,14 @@
+{
+  "data": [
+    {
+      "id": "org-res-123",
+      "display_name": "Test Org"
+    },
+    {
+      "id": "org-res-456"
+    }
+  ],
+  "metadata": {
+    "next": null
+  }
+}

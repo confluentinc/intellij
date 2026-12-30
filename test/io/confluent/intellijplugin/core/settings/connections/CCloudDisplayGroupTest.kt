@@ -4,6 +4,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.junit5.TestApplication
 import com.intellij.testFramework.replaceService
+import com.intellij.openapi.ui.ComboBox
 import com.intellij.ui.components.ActionLink
 import com.intellij.util.ui.UIUtil
 import io.confluent.intellijplugin.ccloud.auth.CCloudAuthService
@@ -12,6 +13,7 @@ import io.confluent.intellijplugin.ccloud.auth.CCloudOAuthContext
 import io.confluent.intellijplugin.ccloud.auth.OrganizationDetails
 import io.confluent.intellijplugin.ccloud.auth.SsoDetails
 import io.confluent.intellijplugin.ccloud.auth.Token
+import io.confluent.intellijplugin.ccloud.model.Organization
 import io.confluent.intellijplugin.core.settings.connections.CCloudDisplayGroup.Companion.formatSessionExpiry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -24,8 +26,13 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.spy
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 import java.awt.CardLayout
 import java.time.Instant
 import javax.swing.JPanel
@@ -38,7 +45,9 @@ class CCloudDisplayGroupTest {
 
     @BeforeEach
     fun setUp() {
-        mockAuthService = CCloudAuthService(CoroutineScope(SupervisorJob()))
+        mockAuthService = spy(CCloudAuthService(CoroutineScope(SupervisorJob())))
+        // Opening the panel loads the organizations; keep that off the network
+        doNothing().whenever(mockAuthService).loadOrganizations(any())
         ApplicationManager.getApplication()
             .replaceService(CCloudAuthService::class.java, mockAuthService, disposable)
     }
@@ -119,6 +128,43 @@ class CCloudDisplayGroupTest {
                 "Panel with org + expiry ($componentCountWithOrg) should have more components " +
                     "than without ($componentCountWithout)"
             )
+        }
+    }
+
+    @Nested
+    @DisplayName("organization selector")
+    inner class OrganizationSelector {
+
+        private val currentOrg = Organization("org-res-123", "Test Org")
+        private val otherOrg = Organization("org-res-456", "Other Org")
+        private val group = CCloudDisplayGroup()
+
+        @AfterEach
+        fun disposePanel() {
+            group.disposeOptionsPanel()
+        }
+
+        private fun comboBoxes(vararg organizations: Organization): List<ComboBox<*>> {
+            mockAuthService.context = createMockAuthenticatedContext()
+            doReturn(organizations.toList()).whenever(mockAuthService).getOrganizations()
+            return UIUtil.findComponentsOfType(group.createOptionsPanel(), ComboBox::class.java)
+        }
+
+        @Test
+        fun `should not show a selector for a single organization`() {
+            assertTrue(comboBoxes(currentOrg).isEmpty())
+        }
+
+        @Test
+        fun `should preselect the current organization and switch when another one is chosen`() {
+            doNothing().whenever(mockAuthService).switchOrganization(any())
+            val comboBox = comboBoxes(otherOrg, currentOrg).single()
+            assertEquals(currentOrg, comboBox.selectedItem)
+
+            comboBox.selectedItem = otherOrg
+
+            verify(mockAuthService).switchOrganization(otherOrg)
+            assertFalse(comboBox.isEnabled, "should be disabled while switching")
         }
     }
 

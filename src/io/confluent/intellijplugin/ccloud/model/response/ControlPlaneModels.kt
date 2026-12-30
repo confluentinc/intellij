@@ -6,9 +6,23 @@ import kotlinx.serialization.Serializable
 
 /**
  * Request/response models for the Confluent Cloud Control Plane APIs.
- * Includes environments, Kafka clusters, and Schema Registry cluster.
+ * Includes organizations, environments, Kafka clusters, and Schema Registry cluster.
  */
 
+
+@Serializable
+data class ListOrganizationsResponse(
+    val data: List<OrganizationData>? = null,
+    val metadata: ListMetadata? = null
+) {
+    fun dataOrEmpty(): List<OrganizationData> = data ?: emptyList()
+}
+
+@Serializable
+data class OrganizationData(
+    val id: String,
+    @SerialName("display_name") val displayName: String? = null
+)
 
 @Serializable
 data class ListEnvironmentsResponse(

@@ -44,6 +44,21 @@ class ControlPlaneFetcherImplTest {
     }
 
     @Nested
+    @DisplayName("getOrganizations")
+    inner class GetOrganizationsTests {
+
+        @Test
+        fun `fetches organizations and falls back to the ID when display_name is missing`() = runBlocking {
+            stubGetRequest("/org/v2/organizations", ccloudResourceFixture("list-organizations.json"))
+
+            val result = fetcher.getOrganizations()
+
+            assertEquals(listOf("org-res-123", "org-res-456"), result.map { it.id })
+            assertEquals(listOf("Test Org", "org-res-456"), result.map { it.displayName })
+        }
+    }
+
+    @Nested
     @DisplayName("getEnvironments")
     inner class GetEnvironmentsTests {
 

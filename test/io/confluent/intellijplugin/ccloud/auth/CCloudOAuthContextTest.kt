@@ -37,6 +37,7 @@ class CCloudOAuthContextTest {
 
         private const val MOCK_AUTH_CODE = "test_authorization_code"
         private const val MOCK_ORG_ID = "org-123"
+        private const val OTHER_ORG_RESOURCE_ID = "org-res-456"
 
         @JvmStatic
         @AfterAll
@@ -705,6 +706,84 @@ class CCloudOAuthContextTest {
 
             assertTrue(error is MissingRefreshTokenException)
             assertTrue(context.hasNonTransientError())
+        }
+    }
+
+    @Nested
+    @DisplayName("switchOrganization")
+    inner class SwitchOrganization {
+
+        @BeforeEach
+        fun signIn() {
+            runBlocking { context.createTokensFromAuthorizationCode(MOCK_AUTH_CODE) }
+        }
+
+        private fun switchOrganization() = runBlocking { context.switchOrganization(OTHER_ORG_RESOURCE_ID) }
+
+        private fun verifySessionRequestedFor(organizationId: String) = wireMock.verify(
+            1,
+            WireMock.postRequestedFor(WireMock.urlEqualTo("/api/sessions"))
+                .withRequestBody(WireMock.matchingJsonPath("$.org_resource_id", WireMock.equalTo(organizationId)))
+        )
+
+        @Test
+        fun `should request and store tokens for the target organization`() {
+            wireMock.stubTokenEndpointsSuccess("other_cp_token", sessionFixture = "control-plane-session-other-org.json")
+
+            val result = switchOrganization()
+
+            assertTrue(result.isSuccess)
+            assertEquals("Other Org", context.getCurrentOrganization()?.name)
+            assertEquals("other_cp_token", context.getControlPlaneToken()?.token)
+            verifySessionRequestedFor(OTHER_ORG_RESOURCE_ID)
+        }
+
+        @Test
+        fun `a later refresh should stay in the organization switched to`() {
+            wireMock.stubTokenEndpointsSuccess("other_cp_token", sessionFixture = "control-plane-session-other-org.json")
+            switchOrganization()
+            wireMock.resetRequests()
+
+            runBlocking { context.refresh() }
+
+            verifySessionRequestedFor(OTHER_ORG_RESOURCE_ID)
+        }
+
+        @Test
+        fun `should keep the session when the target organization refuses it`() {
+            wireMock.stubTokenEndpointFailure("/api/sessions", 401, "control-plane-unauthorized.json")
+
+            val result = switchOrganization()
+
+            assertTrue(result.isFailure)
+            assertSessionUnchanged()
+        }
+
+        @Test
+        fun `should not mix tokens of two organizations when the data plane exchange fails`() {
+            wireMock.stubTokenEndpointsSuccess("other_cp_token", sessionFixture = "control-plane-session-other-org.json")
+            wireMock.stubTokenEndpointFailure("/api/access_tokens", 403, "data-plane-forbidden.json")
+
+            val result = switchOrganization()
+
+            assertTrue(result.isFailure)
+            assertSessionUnchanged()
+        }
+
+        @Test
+        fun `should fail when tokens for a different organization are returned`() {
+            // The default stub keeps answering with the current organization
+            val result = switchOrganization()
+
+            assertTrue(result.isFailure)
+            assertSessionUnchanged()
+        }
+
+        private fun assertSessionUnchanged() {
+            assertEquals("Test Org", context.getCurrentOrganization()?.name)
+            assertEquals(TEST_AUTH_CONTROL_PLANE_TOKEN, context.getControlPlaneToken()?.token)
+            assertFalse(context.hasNonTransientError(), "a failed switch must not sign the user out")
+            assertEquals(0, context.getFailedTokenRefreshAttempts())
         }
     }
 

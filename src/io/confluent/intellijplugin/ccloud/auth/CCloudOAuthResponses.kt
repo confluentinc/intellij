@@ -29,7 +29,7 @@ data class IdTokenExchangeResponse(
 @Serializable
 data class ControlPlaneTokenExchangeRequest(
     @SerialName("id_token") val idToken: String,
-    val organizationId: String? = null
+    @SerialName("org_resource_id") val organizationId: String? = null
 )
 
 /**

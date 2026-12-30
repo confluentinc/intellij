@@ -9,9 +9,13 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.LoggedErrorProcessor
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.junit5.TestApplication
+import io.confluent.intellijplugin.ccloud.model.Organization
 import javax.swing.SwingUtilities
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import io.confluent.intellijplugin.testutil.wireMockExtension
+import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -23,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.argumentCaptor
@@ -45,6 +50,18 @@ import kotlin.time.Duration.Companion.minutes
 
 @TestApplication
 class CCloudAuthServiceTest {
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val wireMock = wireMockExtension()
+
+        @JvmStatic
+        @AfterAll
+        fun tearDownAll() {
+            clearTokenEndpointProperties()
+        }
+    }
 
     private lateinit var parentDisposable: Disposable
     private lateinit var authService: CCloudAuthService
@@ -556,6 +573,7 @@ class CCloudAuthServiceTest {
             spyService = spy(CCloudAuthService(CoroutineScope(SupervisorJob())))
             doNothing().whenever(spyService).openBrowser(any())
             doNothing().whenever(spyService).showSignInFailureNotification(any())
+            runBlocking { doReturn(emptyList<Organization>()).whenever(spyService).fetchOrganizations() }
             doNothing().whenever(spyService).showSignInInProgressNotification()
         }
 
@@ -819,6 +837,7 @@ class CCloudAuthServiceTest {
             spyService = spy(CCloudAuthService(CoroutineScope(SupervisorJob())))
             doNothing().whenever(spyService).openBrowser(any())
             doNothing().whenever(spyService).showSignInFailureNotification(any())
+            runBlocking { doReturn(emptyList<Organization>()).whenever(spyService).fetchOrganizations() }
             doNothing().whenever(spyService).showSignInInProgressNotification()
         }
 
@@ -938,6 +957,113 @@ class CCloudAuthServiceTest {
             verify(firstServer).stop()
             verify(secondServer).start()
             assertEquals(secondServer, spyService.activeCallbackServer)
+        }
+    }
+
+    @Nested
+    @DisplayName("organizations")
+    inner class Organizations {
+
+        private val currentOrg = Organization("org-res-123", "Test Org")
+        private val otherOrg = Organization("org-res-456", "Other Org")
+        private val listener = mock<CCloudAuthService.AuthStateListener>()
+        private lateinit var spyService: CCloudAuthService
+        private lateinit var context: CCloudOAuthContext
+
+        @BeforeEach
+        fun setUpSpy() {
+            spyService = spy(CCloudAuthService(CoroutineScope(SupervisorJob())))
+            doNothing().whenever(spyService).showChooseOrganizationNotification()
+            doNothing().whenever(spyService).showSwitchOrganizationFailureNotification(any(), any())
+            context = createMockAuthenticatedContext()
+            spyService.context = context
+            spyService.addAuthStateListener(listener)
+        }
+
+        @AfterEach
+        fun tearDownSpy() {
+            spyService.dispose()
+        }
+
+        private fun stubOrganizations(vararg organizations: Organization) = runBlocking {
+            doReturn(organizations.toList()).whenever(spyService).fetchOrganizations()
+        }
+
+        @Test
+        fun `should load organizations and offer a choice when there are several`() {
+            stubOrganizations(currentOrg, otherOrg)
+
+            spyService.loadOrganizations(offerChoice = true)
+
+            verify(listener, timeout(5_000)).onOrganizationsUpdated()
+            SwingUtilities.invokeAndWait {}
+            assertEquals(listOf(currentOrg, otherOrg), spyService.getOrganizations())
+            verify(spyService).showChooseOrganizationNotification()
+        }
+
+        @Test
+        fun `should not offer a choice for a single organization`() {
+            stubOrganizations(currentOrg)
+
+            spyService.loadOrganizations(offerChoice = true)
+
+            verify(listener, timeout(5_000)).onOrganizationsUpdated()
+            SwingUtilities.invokeAndWait {}
+            verify(spyService, never()).showChooseOrganizationNotification()
+        }
+
+        @Test
+        fun `should clear organizations on sign out`() {
+            stubOrganizations(currentOrg, otherOrg)
+            spyService.loadOrganizations()
+            verify(listener, timeout(5_000)).onOrganizationsUpdated()
+
+            spyService.signOut()
+
+            assertTrue(spyService.getOrganizations().isEmpty())
+        }
+
+        @Test
+        fun `should notify listeners after a successful switch`() {
+            val switched = realContextReturning("control-plane-session-other-org.json")
+            spyService.context = switched
+
+            spyService.switchOrganization(otherOrg)
+
+            verify(listener, timeout(5_000)).onOrganizationSwitched()
+            verify(listener).onOrganizationsUpdated()
+            assertEquals("Other Org", spyService.getOrganizationName())
+        }
+
+        @Test
+        fun `should report a failed switch and stay signed in`() {
+            val refusing = realContextReturning("control-plane-session-success.json")
+            spyService.context = refusing
+
+            spyService.switchOrganization(otherOrg)
+
+            verify(spyService, timeout(5_000)).showSwitchOrganizationFailureNotification(argThat { this == otherOrg }, any())
+            verify(listener).onOrganizationsUpdated()
+            verify(listener, never()).onOrganizationSwitched()
+            assertTrue(spyService.isSignedIn())
+            assertEquals("Test Org", spyService.getOrganizationName())
+        }
+
+        @Test
+        fun `should ignore a switch to the current organization`() {
+            spyService.switchOrganization(currentOrg)
+
+            runBlocking { verify(context, never()).switchOrganization(any()) }
+        }
+
+        /** A signed-in context whose next session exchange answers with [sessionFixture]. */
+        private fun realContextReturning(sessionFixture: String): CCloudOAuthContext {
+            wireMock.stubTokenEndpointsSuccess()
+            pointTokenEndpointsAt(wireMock.baseUrl())
+            val signedIn = CCloudOAuthContext()
+            runBlocking { signedIn.createTokensFromAuthorizationCode("code") }
+            wireMock.stubTokenEndpointsSuccess(sessionFixture = sessionFixture)
+            return signedIn
         }
     }
 
