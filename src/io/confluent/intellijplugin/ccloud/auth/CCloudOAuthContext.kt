@@ -20,8 +20,14 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * OAuth-based authentication flow with Confluent Cloud API.
  * Manages refresh token, control plane token, and data plane token.
+ *
+ * @property targetOrganizationId Resource ID of the organization to sign in to, or null for the user's default one
+ * @param connection Identity provider connection to sign in with, or null to let the login page decide
  */
-class CCloudOAuthContext {
+class CCloudOAuthContext(
+    val targetOrganizationId: String? = null,
+    private val connection: String? = null
+) {
 
     val oauthState: String = randomBase64(OAUTH_STATE_LENGTH)
     val codeVerifier: String = randomBase64(CODE_VERIFIER_LENGTH)
@@ -117,6 +123,7 @@ class CCloudOAuthContext {
         append("&client_id=${CCloudOAuthConfig.CCLOUD_OAUTH_CLIENT_ID}")
         append("&redirect_uri=${encode(CCloudOAuthConfig.CCLOUD_OAUTH_REDIRECT_URI)}")
         append("&scope=${encode(CCloudOAuthConfig.CCLOUD_OAUTH_SCOPE)}")
+        connection?.let { append("&connection=${encode(it)}") }
     }
 
     // Token Exchange Methods
@@ -130,7 +137,7 @@ class CCloudOAuthContext {
      */
     suspend fun createTokensFromAuthorizationCode(
         authorizationCode: String,
-        organizationId: String? = null
+        organizationId: String? = targetOrganizationId
     ): Result<CCloudOAuthContext> = exchangeMutex.withLock {
         runCatchingNonCancellation {
             // Set absolute lifetime on fresh sign-in
@@ -142,6 +149,7 @@ class CCloudOAuthContext {
             }
 
             processTokenExchangeResponse(exchangeAuthorizationCode(authorizationCode), organizationId)
+            targetOrganizationId?.let { checkCurrentOrganization(it) }
         }.onSuccess {
             // Reset any existing errors and the refresh failure count (and so the backoff)
             tokens.updateAndGet { oldTokens ->
@@ -161,13 +169,17 @@ class CCloudOAuthContext {
      * token, and data plane token). Starts by exchanging the refresh token for an ID token, which then gets
      * exchanged for the control plane token, and finally for the data plane token. The refresh token implicitly gets
      * invalidated when exchanging for the ID token, and a new refresh token is returned.
-     * @param organizationId The Confluent Cloud organization ID
+     * @param organizationId The Confluent Cloud organization ID; defaults to the current organization, since
+     * Confluent Cloud would otherwise issue tokens for the user's default one
      * @return If successful, returns a CCloudOAuthContext with up-to-date refresh, control plane,
      * and data plane tokens. If not successful, returns a failed Result holding the cause of the failure.
      */
     suspend fun refresh(organizationId: String? = null): Result<CCloudOAuthContext> = exchangeMutex.withLock {
         runCatchingNonCancellation {
-            processTokenExchangeResponse(createTokensFromRefreshToken(), organizationId)
+            processTokenExchangeResponse(
+                createTokensFromRefreshToken(),
+                organizationId ?: getCurrentOrganization()?.resourceId
+            )
         }.onSuccess {
             // Reset failed attempts counter on success
             tokens.updateAndGet { it.withSuccessfulTokenRefreshAttempt() }
@@ -177,6 +189,33 @@ class CCloudOAuthContext {
                 it.withFailedTokenRefreshAttempt(
                     failure,
                     CCloudOAuthConfig.MAX_TOKEN_REFRESH_ATTEMPTS
+                )
+            }
+        }.map { this }
+    }
+
+    /**
+     * Exchanges the refresh token for tokens of another organization the user belongs to.
+     *
+     * Unlike [refresh], a failure is not counted as a failed refresh: being refused by the target organization
+     * (e.g. it requires its own SSO) must not end the session, so the current organization's tokens stay in use.
+     * The refresh token is kept even then, because the exchange has already invalidated the previous one.
+     * @param organizationId Resource ID of the organization to switch to
+     */
+    suspend fun switchOrganization(organizationId: String): Result<CCloudOAuthContext> = exchangeMutex.withLock {
+        val previous = tokens.get()
+        runCatchingNonCancellation {
+            processTokenExchangeResponse(createTokensFromRefreshToken(), organizationId)
+            checkCurrentOrganization(organizationId)
+        }.onSuccess {
+            tokens.updateAndGet { it.withSuccessfulTokenRefreshAttempt() }
+        }.onFailure {
+            tokens.updateAndGet {
+                it.copy(
+                    controlPlaneToken = previous.controlPlaneToken,
+                    dataPlaneToken = previous.dataPlaneToken,
+                    user = previous.user,
+                    organization = previous.organization
                 )
             }
         }.map { this }
@@ -450,6 +489,11 @@ class CCloudOAuthContext {
         runCatching(block)
             .onFailure { if (it is CancellationException) throw it }
             .also { currentCoroutineContext().ensureActive() }
+
+    private fun checkCurrentOrganization(organizationId: String) =
+        check(getCurrentOrganization()?.resourceId == organizationId) {
+            "Confluent Cloud returned tokens for a different organization"
+        }
 
     private fun isTokenMissing(token: Token?): Boolean =
         token == null || token.token.isEmpty()

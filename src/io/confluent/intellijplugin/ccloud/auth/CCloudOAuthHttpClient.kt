@@ -26,6 +26,25 @@ object CCloudOAuthHttpClient {
     }
 
     /**
+     * Look up the identity provider connection [email] signs in to an organization with, since each organization
+     * can have its own SSO.
+     * @param organizationId Resource ID of the organization
+     * @return The connection name, or null if the organization has no specific one
+     */
+    suspend fun fetchLoginConnection(email: String, organizationId: String): String? = withContext(Dispatchers.IO) {
+        val url = CCloudOAuthConfig.CCLOUD_LOGIN_REALM_URI +
+            "?email=${encode(email)}" +
+            "&client_id=${encode(CCloudOAuthConfig.CCLOUD_OAUTH_CLIENT_ID)}" +
+            "&org_resource_id=${encode(organizationId)}"
+        val body = HttpRequests.request(url)
+            .connectTimeout(CONNECT_TIMEOUT_MS)
+            .readTimeout(READ_TIMEOUT_MS)
+            .tuner { it.setRequestProperty(CCloudUserAgent.HEADER_NAME, CCloudUserAgent.headerValue()) }
+            .readString()
+        json.decodeFromString<LoginRealmResponse>(body).realm?.ifEmpty { null }
+    }
+
+    /**
      * POST with form-urlencoded body (for Auth0 /oauth/token).
      * @param url The URL to post to
      * @param formData The form data to post

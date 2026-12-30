@@ -11,15 +11,21 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.thisLogger
+import io.confluent.intellijplugin.ccloud.client.CCloudRestClient
+import io.confluent.intellijplugin.ccloud.config.CloudConfig
+import io.confluent.intellijplugin.ccloud.fetcher.ControlPlaneFetcherImpl
+import io.confluent.intellijplugin.ccloud.model.Organization
 import io.confluent.intellijplugin.telemetry.CCloudAuthenticationEvent
 import io.confluent.intellijplugin.telemetry.logUsage
 import io.confluent.intellijplugin.telemetry.logUser
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.net.BindException
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
@@ -44,6 +50,7 @@ enum class InvokedPlace(val value: String) {
     SETTINGS_PANEL("settings_panel"),
     TOOL_WINDOW_ACTION("tool_window_action"),
     SESSION_EXPIRED_NOTIFICATION("session_expired_notification"),
+    ORGANIZATION_SWITCH("organization_switch"),
 }
 
 /**
@@ -66,6 +73,10 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
 
     internal var context: CCloudOAuthContext? = null
     internal var refreshBean: CCloudTokenRefreshBean? = null
+
+    /** Organizations the signed-in user belongs to; empty until [loadOrganizations] completes. */
+    @Volatile
+    private var organizations: List<Organization> = emptyList()
 
     /** Callback server for the in-flight sign-in, if any; cleared when that flow ends. */
     @Volatile
@@ -96,6 +107,12 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
     interface AuthStateListener {
         fun onSignedIn(email: String) {}
         fun onSignedOut(reason: SignOutReason) {}
+
+        /** The organization list was loaded, or an organization switch ended (successfully or not). */
+        fun onOrganizationsUpdated() {}
+
+        /** The session now belongs to another organization, so resources of the previous one are stale. */
+        fun onOrganizationSwitched() {}
     }
 
     fun addAuthStateListener(listener: AuthStateListener) {
@@ -112,11 +129,19 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
      *
      * @param invokedPlace telemetry identifier for where sign-in was triggered from
      */
+    fun signIn(invokedPlace: InvokedPlace? = null) = startSignIn(CCloudOAuthContext(), invokedPlace)
+
+    /**
+     * Start the sign-in described by [oauthContext]. A session that is already active stays in use until this
+     * sign-in succeeds, and is kept if it doesn't.
+     */
     @Synchronized
-    fun signIn(invokedPlace: InvokedPlace? = null) {
+    private fun startSignIn(oauthContext: CCloudOAuthContext, invokedPlace: InvokedPlace?) {
         // First attempt wins: replacing the server would invalidate the state of the tab already opened by
         // an earlier click (e.g. a double-click). Don't open another tab either: each visit to the sign-in URL
         // starts a new login transaction that invalidates the older tabs ("Invalid state" on the login page).
+        // Choosing another organization is a different sign-in though, so it replaces the earlier attempt.
+        if (activeSignInContext?.targetOrganizationId != oauthContext.targetOrganizationId) stopActiveCallbackServer()
         if (activeCallbackServer != null && activeSignInContext != null) {
             logger.info("Sign-in already in progress")
             // The user is clearly still trying, so give them a fresh window to finish in the browser.
@@ -126,8 +151,6 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
         }
 
         logger.info("Starting OAuth sign-in flow")
-
-        val oauthContext = CCloudOAuthContext()
 
         lateinit var server: CCloudOAuthCallbackServer
         server = createCallbackServer(
@@ -150,6 +173,8 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
                 logUsage(CCloudAuthenticationEvent.SignedIn(ccloudUserId = user?.resourceId , ccloudDomain = domain, invokedPlace = invokedPlace?.value))
 
                 notifySignedIn(authenticatedContext.getUserEmail())
+                if (authenticatedContext.targetOrganizationId != null) notifyOrganizationSwitched(authenticatedContext)
+                loadOrganizations()
             },
             { error ->
                 if (!finishIfActive(server)) return@createCallbackServer
@@ -274,7 +299,10 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
      * @param authenticatedContext The authenticated context to sign in with
      */
     private fun completeSignIn(authenticatedContext: CCloudOAuthContext) {
+        // Signing in to another organization replaces a session that is still being refreshed
+        refreshBean?.stop()
         context = authenticatedContext
+        if (authenticatedContext.targetOrganizationId == null) organizations = emptyList()
         CCloudTokenStorage.saveSession(authenticatedContext)
         refreshBean = CCloudTokenRefreshBean(
             context = authenticatedContext,
@@ -305,6 +333,7 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
         refreshBean?.stop()
         refreshBean = null
         context = null
+        organizations = emptyList()
 
         // PasswordSafe access is a slow operation — run off EDT
         scope.launch(Dispatchers.IO) {
@@ -324,6 +353,98 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
         }
     }
 
+    /** Load the organizations the signed-in user belongs to, then notify listeners. */
+    fun loadOrganizations() {
+        val activeContext = context ?: return
+        scope.launch(Dispatchers.IO) {
+            val loaded = try {
+                fetchOrganizations()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warn("Failed to load Confluent Cloud organizations: ${e.message}")
+                return@launch
+            }
+            onEdtIfActive(activeContext) {
+                // A login through one organization's SSO may not list the others, so keep those already known
+                organizations = (loaded + organizations).distinctBy { it.id }
+                authStateListeners.toList().forEach { it.onOrganizationsUpdated() }
+            }
+        }
+    }
+
+    internal suspend fun fetchOrganizations(): List<Organization> = ControlPlaneFetcherImpl(
+        CCloudRestClient(
+            baseUrl = CloudConfig.CONTROL_PLANE_BASE_URL,
+            authType = CCloudRestClient.AuthType.CONTROL_PLANE,
+            authService = this
+        )
+    ).getOrganizations()
+
+    /**
+     * Switch the session to [organization]. If that fails, the session stays in the current organization. An
+     * organization with its own SSO refuses the current login; the browser is opened to sign in to it then.
+     */
+    fun switchOrganization(organization: Organization) {
+        val activeContext = context ?: return
+        if (organization.id == getOrganizationId()) return
+
+        scope.launch(Dispatchers.IO) {
+            val result = activeContext.switchOrganization(organization.id)
+            // Signed out in the meantime: don't bring the cleared session back
+            if (context !== activeContext) return@launch
+            // Even a failed switch may have replaced the refresh token
+            CCloudTokenStorage.saveSession(activeContext)
+
+            onEdtIfActive(activeContext) {
+                authStateListeners.toList().forEach { it.onOrganizationsUpdated() }
+                result.onSuccess {
+                    authStateListeners.toList().forEach { it.onOrganizationSwitched() }
+                }.onFailure { error ->
+                    logger.warn("Failed to switch Confluent Cloud organization: ${error.message}")
+                    if (isLoginRefused(error)) {
+                        signInToOrganization(organization)
+                    } else {
+                        showSwitchOrganizationFailureNotification(organization, error.message.orEmpty())
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isLoginRefused(error: Throwable): Boolean =
+        error is TokenEndpointException && error.endpoint == TokenEndpoint.CONTROL_PLANE &&
+            error.httpStatusCode in setOf(401, 403)
+
+    /** Sign in to [organization] in the browser, with the identity provider connection it uses for this user. */
+    internal fun signInToOrganization(organization: Organization) {
+        val email = getUserEmail() ?: return
+        scope.launch(Dispatchers.IO) {
+            val connection = try {
+                CCloudOAuthHttpClient.fetchLoginConnection(email, organization.id)
+            } catch (e: IOException) {
+                logger.warn("Failed to look up the organization's login connection: ${e.javaClass.simpleName}")
+                showSwitchOrganizationFailureNotification(
+                    organization,
+                    KafkaMessagesBundle.message("confluent.cloud.notification.organization.sign.in.lookup.failure")
+                )
+                return@launch
+            }
+            startSignIn(CCloudOAuthContext(organization.id, connection), InvokedPlace.ORGANIZATION_SWITCH)
+        }
+    }
+
+    private fun notifyOrganizationSwitched(activeContext: CCloudOAuthContext) = onEdtIfActive(activeContext) {
+        authStateListeners.toList().forEach { it.onOrganizationSwitched() }
+    }
+
+    /** Run [action] on the EDT (also under a modal dialog), unless [activeContext]'s session has ended by then. */
+    private fun onEdtIfActive(activeContext: CCloudOAuthContext, action: () -> Unit) {
+        ApplicationManager.getApplication().invokeLater({
+            if (context === activeContext) action()
+        }, ModalityState.any())
+    }
+
     internal fun notifySignedIn(email: String) {
         // Dispatch to EDT so UI updates work even when triggered from a modal dialog (from Settings)
         ApplicationManager.getApplication().invokeLater({
@@ -338,6 +459,15 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
             KafkaMessagesBundle.message("confluent.cloud.notification.sign.in.success"),
             KafkaMessagesBundle.message("confluent.cloud.notification.sign.in.success.text", email),
             NotificationType.INFORMATION
+        ))
+    }
+
+    internal fun showSwitchOrganizationFailureNotification(organization: Organization, error: String) {
+        Notifications.Bus.notify(Notification(
+            "Kafka Notification",
+            KafkaMessagesBundle.message("confluent.cloud.notification.organization.switch.failure", organization.displayName),
+            error,
+            NotificationType.ERROR
         ))
     }
 
@@ -427,6 +557,10 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
     fun getUserEmail(): String? = context?.getUserEmail()
 
     fun getOrganizationName(): String? = context?.getCurrentOrganization()?.name
+
+    fun getOrganizationId(): String? = context?.getCurrentOrganization()?.resourceId
+
+    fun getOrganizations(): List<Organization> = organizations
 
     fun getSessionEndOfLifetime(): Instant? = context?.getEndOfLifetime()
 

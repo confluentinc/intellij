@@ -48,7 +48,9 @@ import io.confluent.intellijplugin.core.util.invokeLater
 import io.confluent.intellijplugin.data.CCloudClusterDataManager
 import io.confluent.intellijplugin.registry.KafkaRegistryType
 import io.confluent.intellijplugin.registry.confluent.controller.KafkaRegistryController
+import io.confluent.intellijplugin.ccloud.auth.CCloudAuthService
 import io.confluent.intellijplugin.ccloud.model.Environment
+import io.confluent.intellijplugin.ccloud.ui.CCloudOrganizationComboBox
 import io.confluent.intellijplugin.toolwindow.NavigableController
 import io.confluent.intellijplugin.util.KafkaMessagesBundle.message
 import com.intellij.ui.table.JBTable
@@ -169,10 +171,13 @@ internal class ConfluentMainController(
         private const val SCHEMA_DETAIL_PANEL = "schemaDetail"
     }
 
-    override fun dispose() {}
+    override fun dispose() {
+        CCloudAuthService.getInstance().removeAuthStateListener(organizationsListener)
+    }
 
 
     fun init() {
+        CCloudAuthService.getInstance().addAuthStateListener(organizationsListener)
         details.add(emptyDetailsPanel, EMPTY_PANEL)
         details.add(loadingDetailsPanel, LOADING_PANEL)
         details.add(environmentDetailsPanel, ENVIRONMENT_PANEL)
@@ -269,6 +274,15 @@ internal class ConfluentMainController(
         }
     }
 
+    private val organizationComboBox = CCloudOrganizationComboBox()
+    private val hasOrganizationChoice = AtomicBooleanProperty(organizationComboBox.hasChoice)
+    private val organizationsListener = object : CCloudAuthService.AuthStateListener {
+        override fun onOrganizationsUpdated() {
+            organizationComboBox.refresh()
+            hasOrganizationChoice.set(organizationComboBox.hasChoice)
+        }
+    }
+
     private lateinit var treePanel: SimpleToolWindowPanel
     private var toolbarInstalled = false
 
@@ -278,6 +292,9 @@ internal class ConfluentMainController(
         }
 
         val selectorPanel = panel {
+            row(message("confluent.cloud.settings.organization.selector.label")) {
+                cell(organizationComboBox)
+            }.visibleIf(hasOrganizationChoice)
             row {
                 label(message("confluent.cloud.environment.selector.label")).gap(com.intellij.ui.dsl.builder.RightGap.SMALL)
                 comboBox(environmentComboBoxModel)

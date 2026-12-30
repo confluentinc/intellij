@@ -66,6 +66,12 @@ class ConfluentTabController(
         signOut()
     }
 
+    override fun onOrganizationSwitched() {
+        // The driver caches the previous organization's environments and clusters, so start over with a new one
+        disposeDriver()
+        showResourcesView()
+    }
+
     private fun showSignInView() {
         cardLayout.show(cardPanel, SIGN_IN_CARD)
     }
@@ -96,6 +102,11 @@ class ConfluentTabController(
     }
 
     fun signOut() {
+        disposeDriver()
+        showSignInView()
+    }
+
+    private fun disposeDriver() {
         // Dispose driver and controller
         val resourceComponent = resourceController?.getComponent()
         driver?.let { Disposer.dispose(it) }
@@ -106,8 +117,6 @@ class ConfluentTabController(
         if (resourceComponent != null) {
             cardPanel.remove(resourceComponent)
         }
-
-        showSignInView()
     }
 
     override fun getComponent(): JComponent = cardPanel

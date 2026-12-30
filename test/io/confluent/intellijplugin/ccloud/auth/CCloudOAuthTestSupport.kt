@@ -20,10 +20,12 @@ internal fun ccloudAuthFixture(name: String): String = fixture("ccloud-auth", na
  * Calling it again replaces the earlier success stubs, since WireMock prefers the newest stub.
  * @param controlPlaneToken Value of the `auth_token` cookie, set with prod's cookie attributes
  * @param dataPlaneFixture Data plane token response under `fixtures/ccloud-auth/`
+ * @param sessionFixture Control plane session response (user and organization) under `fixtures/ccloud-auth/`
  */
 internal fun Stubbing.stubTokenEndpointsSuccess(
     controlPlaneToken: String = TEST_AUTH_CONTROL_PLANE_TOKEN,
     dataPlaneFixture: String = "data-plane-token-success.json",
+    sessionFixture: String = "control-plane-session-success.json",
 ) {
     stubFor(
         WireMock.post("/oauth/token").willReturn(
@@ -40,7 +42,7 @@ internal fun Stubbing.stubTokenEndpointsSuccess(
                     "Set-Cookie",
                     "auth_token=$controlPlaneToken; Path=/; SameSite=strict; secure; Max-Age=86400; HttpOnly; Secure"
                 )
-                .withBody(ccloudAuthFixture("control-plane-session-success.json"))
+                .withBody(ccloudAuthFixture(sessionFixture))
         )
     )
     stubFor(

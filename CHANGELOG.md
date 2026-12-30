@@ -4,6 +4,7 @@ All noteworthy changes to this plugin will be documented in this file.
 ## Unreleased
 ### Changed
 ### Added
+- Confluent Cloud users who belong to more than one organization can now switch between them with a dropdown in the tool window and in the Confluent Cloud settings panel. Organizations with their own SSO open the browser to sign in (https://github.com/confluentinc/intellij/issues/377)
 ### Removed
 ### Fixed
 

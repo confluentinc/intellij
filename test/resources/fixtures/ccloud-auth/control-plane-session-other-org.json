@@ -1,0 +1,18 @@
+{
+  "user": {
+    "id": "user-123",
+    "email": "test@example.com",
+    "first_name": "Test",
+    "last_name": "User"
+  },
+  "organization": {
+    "id": "org-456",
+    "name": "Other Org",
+    "resource_id": "org-res-456",
+    "sso": {
+      "enabled": false,
+      "mode": "none",
+      "vendor": "none"
+    }
+  }
+}

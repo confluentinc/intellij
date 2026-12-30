@@ -5,6 +5,7 @@ import io.confluent.intellijplugin.ccloud.config.CloudConfig
 import io.confluent.intellijplugin.ccloud.model.*
 import io.confluent.intellijplugin.ccloud.model.response.ListEnvironmentsResponse
 import io.confluent.intellijplugin.ccloud.model.response.ListClustersResponse
+import io.confluent.intellijplugin.ccloud.model.response.ListOrganizationsResponse
 import io.confluent.intellijplugin.ccloud.model.response.ListSchemaRegistryResponse
 import kotlinx.serialization.json.Json
 
@@ -21,6 +22,16 @@ class ControlPlaneFetcherImpl(
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
+    }
+
+    override suspend fun getOrganizations(): List<Organization> {
+        return client.fetchList(CloudConfig.ControlPlane.ORG_LIST_URI) { jsonBody ->
+            val response = json.decodeFromString<ListOrganizationsResponse>(jsonBody)
+            val items = response.dataOrEmpty().map { orgData ->
+                Organization(id = orgData.id, displayName = orgData.displayName ?: orgData.id)
+            }
+            items to response.metadata?.next
+        }
     }
 
     override suspend fun getEnvironments(): List<Environment> {

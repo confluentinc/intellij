@@ -29,7 +29,7 @@ data class IdTokenExchangeResponse(
 @Serializable
 data class ControlPlaneTokenExchangeRequest(
     @SerialName("id_token") val idToken: String,
-    val organizationId: String? = null
+    @SerialName("org_resource_id") val organizationId: String? = null
 )
 
 /**
@@ -49,6 +49,14 @@ data class ControlPlaneTokenExchangeResponse(
 ) {
     fun withToken(token: String) = copy(token = token)
 }
+
+/**
+ * Control plane /api/login/realm response
+ * @property realm Identity provider connection to sign in with; empty if the organization has no specific one
+ */
+@Serializable
+@JsonIgnoreUnknownKeys
+data class LoginRealmResponse(val realm: String? = null)
 
 /**
  * Data plane /api/access_tokens response

@@ -81,6 +81,10 @@ object CCloudOAuthConfig {
     val CCLOUD_CONTROL_PLANE_TOKEN_EXCHANGE_URI: String
         get() = System.getProperty("ccloud.control-plane.token-exchange-uri") ?: "https://$basePath/api/sessions"
 
+    /** Tells which identity provider connection a user signs in to an organization with. */
+    val CCLOUD_LOGIN_REALM_URI: String
+        get() = System.getProperty("ccloud.login-realm-uri") ?: "https://$basePath/api/login/realm"
+
     // Data Plane Configurations
     val CCLOUD_DATA_PLANE_TOKEN_EXCHANGE_URI: String
         get() = System.getProperty("ccloud.data-plane.token-exchange-uri") ?: "https://$basePath/api/access_tokens"

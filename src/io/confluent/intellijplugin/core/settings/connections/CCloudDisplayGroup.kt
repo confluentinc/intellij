@@ -8,6 +8,7 @@ import com.intellij.util.IconUtil
 import io.confluent.intellijplugin.ccloud.auth.CCloudAuthService
 import io.confluent.intellijplugin.ccloud.auth.InvokedPlace
 import io.confluent.intellijplugin.ccloud.auth.SignOutReason
+import io.confluent.intellijplugin.ccloud.ui.CCloudOrganizationComboBox
 import io.confluent.intellijplugin.ccloud.ui.CCloudSignInPanel
 import io.confluent.intellijplugin.icons.BigdatatoolsKafkaIcons
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
@@ -61,6 +62,7 @@ class CCloudDisplayGroup : ConnectionGroup(
 
     private var authListener: CCloudAuthService.AuthStateListener? = null
     private var expiryTimer: Timer? = null
+    private var organizationComboBox: CCloudOrganizationComboBox? = null
 
     override fun createOptionsPanel(): JComponent {
         val cardLayout = CardLayout()
@@ -92,7 +94,8 @@ class CCloudDisplayGroup : ConnectionGroup(
 
         // Periodically rebuild the signed-in panel so the relative expiry stays fresh
         expiryTimer = Timer(EXPIRY_REFRESH_INTERVAL_MS) {
-            if (CCloudAuthService.getInstance().isSignedIn()) {
+            // Rebuilding would close the organization list while the user is choosing from it
+            if (CCloudAuthService.getInstance().isSignedIn() && organizationComboBox?.isPopupVisible != true) {
                 replaceSignedInPanel()
                 cardLayout.show(cardPanel, SIGNED_IN_CARD)
             }
@@ -112,9 +115,19 @@ class CCloudDisplayGroup : ConnectionGroup(
                 }
                 cardLayout.show(cardPanel, SIGN_IN_CARD)
             }
+
+            override fun onOrganizationsUpdated() {
+                replaceSignedInPanel()
+                cardLayout.show(cardPanel, SIGNED_IN_CARD)
+            }
         }
         authListener = listener
         CCloudAuthService.getInstance().addAuthStateListener(listener)
+
+        // Normally loaded at sign-in; try again here in case that failed
+        if (CCloudAuthService.getInstance().getOrganizations().isEmpty()) {
+            CCloudAuthService.getInstance().loadOrganizations()
+        }
 
         return cardPanel
     }
@@ -124,12 +137,14 @@ class CCloudDisplayGroup : ConnectionGroup(
         expiryTimer = null
         authListener?.let { CCloudAuthService.getInstance().removeAuthStateListener(it) }
         authListener = null
+        organizationComboBox = null
     }
 
     private fun createSignedInPanel(): JComponent {
         val authService = CCloudAuthService.getInstance()
         val email = authService.getUserEmail() ?: ""
         val orgName = authService.getOrganizationName()
+        val organizations = CCloudOrganizationComboBox().also { organizationComboBox = it }
         val sessionExpiry = formatSessionExpiry(authService.getSessionEndOfLifetime())
 
         val content = panel {
@@ -142,7 +157,13 @@ class CCloudDisplayGroup : ConnectionGroup(
                     .align(AlignX.CENTER)
                     .bold()
             }.bottomGap(BottomGap.NONE)
-            if (orgName != null) {
+            if (organizations.hasChoice) {
+                row {
+                    cell(organizations)
+                        .label(KafkaMessagesBundle.message("confluent.cloud.settings.organization.selector.label"))
+                        .align(AlignX.CENTER)
+                }.topGap(TopGap.NONE).bottomGap(BottomGap.NONE)
+            } else if (orgName != null) {
                 row {
                     comment(KafkaMessagesBundle.message("confluent.cloud.settings.organization.label", orgName))
                         .align(AlignX.CENTER)
