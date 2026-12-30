@@ -47,7 +47,7 @@ class CCloudDisplayGroupTest {
     fun setUp() {
         mockAuthService = spy(CCloudAuthService(CoroutineScope(SupervisorJob())))
         // Opening the panel loads the organizations; keep that off the network
-        doNothing().whenever(mockAuthService).loadOrganizations(any())
+        doNothing().whenever(mockAuthService).loadOrganizations()
         ApplicationManager.getApplication()
             .replaceService(CCloudAuthService::class.java, mockAuthService, disposable)
     }

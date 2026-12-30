@@ -975,7 +975,6 @@ class CCloudAuthServiceTest {
         @BeforeEach
         fun setUpSpy() {
             spyService = spy(CCloudAuthService(CoroutineScope(SupervisorJob())))
-            doNothing().whenever(spyService).showChooseOrganizationNotification()
             doNothing().whenever(spyService).showSwitchOrganizationFailureNotification(any(), any())
             context = createMockAuthenticatedContext()
             spyService.context = context
@@ -992,26 +991,26 @@ class CCloudAuthServiceTest {
         }
 
         @Test
-        fun `should load organizations and offer a choice when there are several`() {
+        fun `should load organizations and notify listeners`() {
             stubOrganizations(currentOrg, otherOrg)
 
-            spyService.loadOrganizations(offerChoice = true)
+            spyService.loadOrganizations()
 
             verify(listener, timeout(5_000)).onOrganizationsUpdated()
-            SwingUtilities.invokeAndWait {}
             assertEquals(listOf(currentOrg, otherOrg), spyService.getOrganizations())
-            verify(spyService).showChooseOrganizationNotification()
         }
 
         @Test
-        fun `should not offer a choice for a single organization`() {
-            stubOrganizations(currentOrg)
-
-            spyService.loadOrganizations(offerChoice = true)
-
+        fun `should keep known organizations that a later login doesn't list`() {
+            stubOrganizations(currentOrg, otherOrg)
+            spyService.loadOrganizations()
             verify(listener, timeout(5_000)).onOrganizationsUpdated()
-            SwingUtilities.invokeAndWait {}
-            verify(spyService, never()).showChooseOrganizationNotification()
+
+            stubOrganizations(otherOrg)
+            spyService.loadOrganizations()
+
+            verify(listener, timeout(5_000).times(2)).onOrganizationsUpdated()
+            assertEquals(setOf(currentOrg, otherOrg), spyService.getOrganizations().toSet())
         }
 
         @Test
@@ -1059,16 +1058,34 @@ class CCloudAuthServiceTest {
         }
 
         @Test
-        fun `should offer a separate sign-in when the organization refuses the current login`() {
-            doNothing().whenever(spyService).showOrganizationSignInNotification(any())
+        fun `should open the browser when the organization refuses the current login`() {
+            doNothing().whenever(spyService).signInToOrganization(any())
             spyService.context = realContextReturning("control-plane-session-success.json")
             wireMock.stubTokenEndpointFailure("/api/sessions", 403, "control-plane-unauthorized.json")
 
             spyService.switchOrganization(otherOrg)
 
-            verify(spyService, timeout(5_000)).showOrganizationSignInNotification(argThat { this == otherOrg })
+            verify(spyService, timeout(5_000)).signInToOrganization(argThat { this == otherOrg })
             verify(spyService, never()).showSwitchOrganizationFailureNotification(any(), any())
             assertEquals("Test Org", spyService.getOrganizationName())
+        }
+
+        @Test
+        fun `choosing another organization should replace an unfinished organization sign-in`() {
+            doNothing().whenever(spyService).openBrowser(any())
+            val first = mock<CCloudOAuthCallbackServer>()
+            val second = mock<CCloudOAuthCallbackServer>()
+            doReturn(first).doReturn(second).whenever(spyService).createCallbackServer(any(), any(), any())
+            stubLoginRealm(200, "login-realm-sso.json")
+
+            spyService.signInToOrganization(otherOrg)
+            verify(second, never()).start()
+            verify(first, timeout(5_000)).start()
+            verify(spyService, timeout(5_000)).openBrowser(any())
+            spyService.signInToOrganization(Organization("org-res-789", "Third Org"))
+
+            verify(second, timeout(5_000)).start()
+            verify(first).stop()
         }
 
         @Test
@@ -1099,8 +1116,6 @@ class CCloudAuthServiceTest {
             verify(oldBean).stop()
             verify(listener, timeout(5_000)).onOrganizationSwitched()
             verify(listener, timeout(5_000)).onOrganizationsUpdated()
-            SwingUtilities.invokeAndWait {}
-            verify(spyService, never()).showChooseOrganizationNotification()
         }
 
         @Test
@@ -1118,7 +1133,7 @@ class CCloudAuthServiceTest {
             wireMock.stubFor(
                 WireMock.get(WireMock.urlPathEqualTo("/api/login/realm"))
                     .withQueryParam("email", WireMock.equalTo("test@example.com"))
-                    .withQueryParam("org_resource_id", WireMock.equalTo(otherOrg.id))
+                    .withQueryParam("org_resource_id", WireMock.matching("org-res-.+"))
                     .willReturn(WireMock.aResponse().withStatus(status).withBody(ccloudAuthFixture(fixture)))
             )
         }

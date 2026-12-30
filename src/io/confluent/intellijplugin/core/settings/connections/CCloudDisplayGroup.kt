@@ -1,7 +1,5 @@
 package io.confluent.intellijplugin.core.settings.connections
 
-import com.intellij.openapi.ui.ComboBox
-import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.BottomGap
 import com.intellij.ui.dsl.builder.TopGap
@@ -10,7 +8,7 @@ import com.intellij.util.IconUtil
 import io.confluent.intellijplugin.ccloud.auth.CCloudAuthService
 import io.confluent.intellijplugin.ccloud.auth.InvokedPlace
 import io.confluent.intellijplugin.ccloud.auth.SignOutReason
-import io.confluent.intellijplugin.ccloud.model.Organization
+import io.confluent.intellijplugin.ccloud.ui.CCloudOrganizationComboBox
 import io.confluent.intellijplugin.ccloud.ui.CCloudSignInPanel
 import io.confluent.intellijplugin.icons.BigdatatoolsKafkaIcons
 import io.confluent.intellijplugin.util.KafkaMessagesBundle
@@ -64,7 +62,7 @@ class CCloudDisplayGroup : ConnectionGroup(
 
     private var authListener: CCloudAuthService.AuthStateListener? = null
     private var expiryTimer: Timer? = null
-    private var organizationComboBox: ComboBox<Organization>? = null
+    private var organizationComboBox: CCloudOrganizationComboBox? = null
 
     override fun createOptionsPanel(): JComponent {
         val cardLayout = CardLayout()
@@ -146,8 +144,7 @@ class CCloudDisplayGroup : ConnectionGroup(
         val authService = CCloudAuthService.getInstance()
         val email = authService.getUserEmail() ?: ""
         val orgName = authService.getOrganizationName()
-        val organizations = authService.getOrganizations()
-        organizationComboBox = null
+        val organizations = CCloudOrganizationComboBox().also { organizationComboBox = it }
         val sessionExpiry = formatSessionExpiry(authService.getSessionEndOfLifetime())
 
         val content = panel {
@@ -160,22 +157,11 @@ class CCloudDisplayGroup : ConnectionGroup(
                     .align(AlignX.CENTER)
                     .bold()
             }.bottomGap(BottomGap.NONE)
-            if (organizations.size > 1) {
+            if (organizations.hasChoice) {
                 row {
-                    comboBox(organizations, SimpleListCellRenderer.create("") { it.displayName })
+                    cell(organizations)
                         .label(KafkaMessagesBundle.message("confluent.cloud.settings.organization.selector.label"))
                         .align(AlignX.CENTER)
-                        .applyToComponent {
-                            selectedItem = organizations.find { it.id == authService.getOrganizationId() }
-                            addActionListener {
-                                val selected = selectedItem as? Organization ?: return@addActionListener
-                                if (selected.id == authService.getOrganizationId()) return@addActionListener
-                                // Stays disabled until the switch ends and the panel is rebuilt
-                                isEnabled = false
-                                authService.switchOrganization(selected)
-                            }
-                            organizationComboBox = this
-                        }
                 }.topGap(TopGap.NONE).bottomGap(BottomGap.NONE)
             } else if (orgName != null) {
                 row {

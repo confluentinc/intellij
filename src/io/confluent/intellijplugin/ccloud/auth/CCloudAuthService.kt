@@ -11,8 +11,6 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.thisLogger
-import com.intellij.openapi.ui.popup.JBPopupFactory
-import com.intellij.ui.SimpleListCellRenderer
 import io.confluent.intellijplugin.ccloud.client.CCloudRestClient
 import io.confluent.intellijplugin.ccloud.config.CloudConfig
 import io.confluent.intellijplugin.ccloud.fetcher.ControlPlaneFetcherImpl
@@ -142,6 +140,8 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
         // First attempt wins: replacing the server would invalidate the state of the tab already opened by
         // an earlier click (e.g. a double-click). Don't open another tab either: each visit to the sign-in URL
         // starts a new login transaction that invalidates the older tabs ("Invalid state" on the login page).
+        // Choosing another organization is a different sign-in though, so it replaces the earlier attempt.
+        if (activeSignInContext?.targetOrganizationId != oauthContext.targetOrganizationId) stopActiveCallbackServer()
         if (activeCallbackServer != null && activeSignInContext != null) {
             logger.info("Sign-in already in progress")
             // The user is clearly still trying, so give them a fresh window to finish in the browser.
@@ -173,9 +173,8 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
                 logUsage(CCloudAuthenticationEvent.SignedIn(ccloudUserId = user?.resourceId , ccloudDomain = domain, invokedPlace = invokedPlace?.value))
 
                 notifySignedIn(authenticatedContext.getUserEmail())
-                val switchedOrganization = authenticatedContext.targetOrganizationId != null
-                if (switchedOrganization) notifyOrganizationSwitched(authenticatedContext)
-                loadOrganizations(offerChoice = !switchedOrganization)
+                if (authenticatedContext.targetOrganizationId != null) notifyOrganizationSwitched(authenticatedContext)
+                loadOrganizations()
             },
             { error ->
                 if (!finishIfActive(server)) return@createCallbackServer
@@ -303,7 +302,7 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
         // Signing in to another organization replaces a session that is still being refreshed
         refreshBean?.stop()
         context = authenticatedContext
-        organizations = emptyList()
+        if (authenticatedContext.targetOrganizationId == null) organizations = emptyList()
         CCloudTokenStorage.saveSession(authenticatedContext)
         refreshBean = CCloudTokenRefreshBean(
             context = authenticatedContext,
@@ -354,12 +353,8 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
         }
     }
 
-    /**
-     * Load the organizations the signed-in user belongs to, then notify listeners.
-     * @param offerChoice whether to offer switching when there is more than one, as Confluent Cloud always
-     * signs the user in to their default organization
-     */
-    fun loadOrganizations(offerChoice: Boolean = false) {
+    /** Load the organizations the signed-in user belongs to, then notify listeners. */
+    fun loadOrganizations() {
         val activeContext = context ?: return
         scope.launch(Dispatchers.IO) {
             val loaded = try {
@@ -371,9 +366,9 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
                 return@launch
             }
             onEdtIfActive(activeContext) {
-                organizations = loaded
+                // A login through one organization's SSO may not list the others, so keep those already known
+                organizations = (loaded + organizations).distinctBy { it.id }
                 authStateListeners.toList().forEach { it.onOrganizationsUpdated() }
-                if (offerChoice && loaded.size > 1) showChooseOrganizationNotification()
             }
         }
     }
@@ -388,7 +383,7 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
 
     /**
      * Switch the session to [organization]. If that fails, the session stays in the current organization. An
-     * organization with its own SSO refuses the current login, so signing in to it separately is offered then.
+     * organization with its own SSO refuses the current login; the browser is opened to sign in to it then.
      */
     fun switchOrganization(organization: Organization) {
         val activeContext = context ?: return
@@ -408,7 +403,7 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
                 }.onFailure { error ->
                     logger.warn("Failed to switch Confluent Cloud organization: ${error.message}")
                     if (isLoginRefused(error)) {
-                        showOrganizationSignInNotification(organization)
+                        signInToOrganization(organization)
                     } else {
                         showSwitchOrganizationFailureNotification(organization, error.message.orEmpty())
                     }
@@ -465,52 +460,6 @@ class CCloudAuthService(private val scope: CoroutineScope) : Disposable {
             KafkaMessagesBundle.message("confluent.cloud.notification.sign.in.success.text", email),
             NotificationType.INFORMATION
         ))
-    }
-
-    internal fun showChooseOrganizationNotification() {
-        val notification = Notification(
-            "Kafka Notification",
-            KafkaMessagesBundle.message("confluent.cloud.notification.organization.choose", getOrganizationName().orEmpty()),
-            KafkaMessagesBundle.message("confluent.cloud.notification.organization.choose.text"),
-            NotificationType.INFORMATION
-        )
-        notification.addAction(
-            NotificationAction.create(
-                KafkaMessagesBundle.message("confluent.cloud.notification.organization.choose.action")
-            ) { _, n ->
-                n.expire()
-                showOrganizationChooser()
-            }
-        )
-        Notifications.Bus.notify(notification)
-    }
-
-    private fun showOrganizationChooser() {
-        val choices = organizations.ifEmpty { return }
-        JBPopupFactory.getInstance().createPopupChooserBuilder(choices)
-            .setTitle(KafkaMessagesBundle.message("confluent.cloud.organization.chooser.title"))
-            .setRenderer(SimpleListCellRenderer.create("") { it.displayName })
-            .setNamerForFiltering { it.displayName }
-            .setSelectedValue(choices.find { it.id == getOrganizationId() }, true)
-            .setItemChosenCallback { switchOrganization(it) }
-            .createPopup()
-            .showInFocusCenter()
-    }
-
-    internal fun showOrganizationSignInNotification(organization: Organization) {
-        val notification = Notification(
-            "Kafka Notification",
-            KafkaMessagesBundle.message("confluent.cloud.notification.organization.sign.in", organization.displayName),
-            KafkaMessagesBundle.message("confluent.cloud.notification.organization.sign.in.text"),
-            NotificationType.WARNING
-        )
-        notification.addAction(
-            NotificationAction.create(KafkaMessagesBundle.message("confluent.cloud.welcome.panel.cta")) { _, n ->
-                n.expire()
-                signInToOrganization(organization)
-            }
-        )
-        Notifications.Bus.notify(notification)
     }
 
     internal fun showSwitchOrganizationFailureNotification(organization: Organization, error: String) {
