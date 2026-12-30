@@ -51,6 +51,14 @@ data class ControlPlaneTokenExchangeResponse(
 }
 
 /**
+ * Control plane /api/login/realm response
+ * @property realm Identity provider connection to sign in with; empty if the organization has no specific one
+ */
+@Serializable
+@JsonIgnoreUnknownKeys
+data class LoginRealmResponse(val realm: String? = null)
+
+/**
  * Data plane /api/access_tokens response
  * @see CCloudOAuthContext
  */

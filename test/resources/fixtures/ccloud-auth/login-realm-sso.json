@@ -1,0 +1,6 @@
+{
+  "realm": "other-org-sso",
+  "is_sso": true,
+  "mfa_required": false,
+  "error": null
+}

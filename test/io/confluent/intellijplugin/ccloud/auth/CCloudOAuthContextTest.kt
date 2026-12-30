@@ -779,6 +779,26 @@ class CCloudOAuthContextTest {
             assertSessionUnchanged()
         }
 
+        @Test
+        fun `signing in to a target organization uses its connection and requests its tokens`() {
+            wireMock.stubTokenEndpointsSuccess(sessionFixture = "control-plane-session-other-org.json")
+            wireMock.resetRequests()
+            val target = CCloudOAuthContext(OTHER_ORG_RESOURCE_ID, "other org-sso")
+
+            val result = runBlocking { target.createTokensFromAuthorizationCode(MOCK_AUTH_CODE) }
+
+            assertTrue(target.getSignInUri().endsWith("&connection=other+org-sso"))
+            assertTrue(result.isSuccess)
+            verifySessionRequestedFor(OTHER_ORG_RESOURCE_ID)
+        }
+
+        @Test
+        fun `signing in to a target organization fails when another one is returned`() {
+            val target = CCloudOAuthContext(OTHER_ORG_RESOURCE_ID)
+
+            assertTrue(runBlocking { target.createTokensFromAuthorizationCode(MOCK_AUTH_CODE) }.isFailure)
+        }
+
         private fun assertSessionUnchanged() {
             assertEquals("Test Org", context.getCurrentOrganization()?.name)
             assertEquals(TEST_AUTH_CONTROL_PLANE_TOKEN, context.getControlPlaneToken()?.token)
